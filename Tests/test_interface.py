@@ -15,11 +15,15 @@ from datetime import UTC, datetime, timedelta
 
 import pandas as pd
 import pytest
+from dotenv import load_dotenv
 
 from attrition.schema import CATEGORIES, INTERNET_OPTIONS, MODEL_INPUT_COLUMNS, NUMERIC_BOUNDS
 from Tests.conftest import PROJECT_DIR
 
 INTERFACE_DIR = PROJECT_DIR / "Interface"
+
+# En local, la base de test est décrite dans le .env ; en CI, par les variables d'environnement
+load_dotenv(PROJECT_DIR / ".env", override=False)
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -285,6 +289,27 @@ def database():
                     (db.created,))
         cur.execute("DELETE FROM users WHERE username = ANY(%s)", (db.created,))
     db.close()
+
+
+def test_base_injoignable_donne_une_erreur_claire():
+    """Une base arrêtée doit produire DatabaseUnavailable (message à l'écran), pas un plantage."""
+    import time
+
+    from db import Database, DatabaseUnavailable
+    from settings import Settings
+
+    # Port 1 : aucune base n'y écoute (valeurs factices, aucun vrai secret)
+    settings = Settings(db_host="127.0.0.1", db_port=1, db_name="x", db_user="x", db_password="x",  # noqa: S106
+                        api_url="", api_key="", allow_registration=False, timezone="Europe/Paris",
+                        session_timeout_minutes=30)
+    db = Database(settings)
+    start = time.perf_counter()
+    try:
+        with pytest.raises(DatabaseUnavailable):
+            db.get_user("quelquun")
+    finally:
+        db.close()
+    assert time.perf_counter() - start < 20
 
 
 @needs_db

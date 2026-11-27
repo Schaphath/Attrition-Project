@@ -11,6 +11,7 @@ Routes :
 
 Lancer en local :
     uvicorn api:app --app-dir Api --port 8000
+    uvicorn api:app --port 8000
 puis ouvrir http://127.0.0.1:8000/docs
 """
 

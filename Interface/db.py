@@ -10,11 +10,13 @@ Règles suivies partout dans ce fichier :
 """
 
 import uuid
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 
 import pandas as pd
+import psycopg
 from psycopg.rows import dict_row
-from psycopg_pool import ConnectionPool
+from psycopg_pool import ConnectionPool, PoolTimeout
 from settings import Settings
 
 # Correspondance entre les noms du modèle et les noms des colonnes en base (snake_case)
@@ -44,11 +46,17 @@ OUTCOMES = ("inconnu", "parti", "resté")
 MAX_HISTORY_ROWS = 500
 
 
+class DatabaseUnavailable(Exception):
+    """La base ne répond pas : l'interface affiche un message au lieu de planter."""
+
+
 class Database:
     def __init__(self, settings: Settings):
         self.pool = ConnectionPool(
             conninfo=settings.db_conninfo,
-            kwargs={"password": settings.db_password, "autocommit": False},
+            # connect_timeout : une adresse qui ne répond pas est abandonnée au bout de 5 s
+            # au lieu de bloquer indéfiniment la connexion
+            kwargs={"password": settings.db_password, "autocommit": False, "connect_timeout": 5},
             min_size=1,
             max_size=10,
             # Une base injoignable doit produire une erreur rapide, pas une page figée
@@ -59,11 +67,24 @@ class Database:
     def close(self) -> None:
         self.pool.close()
 
+    @contextmanager
+    def _connection(self) -> Iterator[psycopg.Connection]:
+        """Connexion issue du pool. Toute panne de la base devient une DatabaseUnavailable.
+
+        Les erreurs liées aux données (contrainte CHECK violée, par exemple) ne sont pas
+        concernées : elles signalent un vrai problème et remontent telles quelles.
+        """
+        try:
+            with self.pool.connection() as conn:
+                yield conn
+        except (PoolTimeout, psycopg.OperationalError) as error:
+            raise DatabaseUnavailable("La base de données est injoignable.") from error
+
     # ------------------------------------------------------------------
     #  Conseillers
     # ------------------------------------------------------------------
     def get_user(self, username: str) -> dict | None:
-        with self.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        with self._connection() as conn, conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 "SELECT id, username, password_hash, full_name, failed_attempts, locked_until "
                 "FROM users WHERE username = %s",
@@ -73,7 +94,7 @@ class Database:
 
     def create_user(self, username: str, password_hash: str, full_name: str | None) -> bool:
         """Crée un compte. Renvoie False si l'identifiant est déjà pris."""
-        with self.pool.connection() as conn, conn.cursor() as cur:
+        with self._connection() as conn, conn.cursor() as cur:
             cur.execute(
                 "INSERT INTO users (username, password_hash, full_name) VALUES (%s, %s, %s) "
                 "ON CONFLICT (username) DO NOTHING",
@@ -87,7 +108,7 @@ class Database:
         Le calcul se fait dans une seule requête SQL : deux tentatives simultanées ne
         peuvent pas « perdre » un échec (pas de lecture puis écriture séparées).
         """
-        with self.pool.connection() as conn, conn.cursor() as cur:
+        with self._connection() as conn, conn.cursor() as cur:
             cur.execute(
                 """
                 UPDATE users
@@ -102,7 +123,7 @@ class Database:
             )
 
     def record_successful_login(self, user_id: int) -> None:
-        with self.pool.connection() as conn, conn.cursor() as cur:
+        with self._connection() as conn, conn.cursor() as cur:
             cur.execute(
                 "UPDATE users SET failed_attempts = 0, locked_until = NULL, last_login_at = now() WHERE id = %s",
                 (user_id,),
@@ -144,7 +165,7 @@ class Database:
                 threshold,
                 model_version,
             ))
-        with self.pool.connection() as conn, conn.cursor() as cur:
+        with self._connection() as conn, conn.cursor() as cur:
             cur.executemany(sql, rows)
         return batch_id
 
@@ -173,7 +194,7 @@ class Database:
             "churn_probability, risk_level, will_churn, outcome, outcome_at, model_version "
             f"FROM predictions WHERE {where} ORDER BY created_at DESC, id DESC LIMIT %s"
         )
-        with self.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        with self._connection() as conn, conn.cursor(row_factory=dict_row) as cur:
             cur.execute(sql, params)
             return pd.DataFrame(cur.fetchall())
 
@@ -184,7 +205,7 @@ class Database:
         ids = [int(i) for i in prediction_ids]
         if not ids:
             return 0
-        with self.pool.connection() as conn, conn.cursor() as cur:
+        with self._connection() as conn, conn.cursor() as cur:
             if outcome == "inconnu":
                 cur.execute(
                     "UPDATE predictions SET outcome = 'inconnu', outcome_by = NULL, outcome_at = NULL "
@@ -214,7 +235,7 @@ class Database:
             WHERE user_id = %s AND outcome = 'inconnu'
             ORDER BY COALESCE(customer_id, id::text), created_at DESC
         """
-        with self.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        with self._connection() as conn, conn.cursor(row_factory=dict_row) as cur:
             cur.execute(sql, (user_id,))
             df = pd.DataFrame(cur.fetchall())
         if not df.empty:
@@ -231,7 +252,7 @@ class Database:
                    count(*) FILTER (WHERE outcome <> 'inconnu' AND will_churn)  AS alertes_avec_retour
             FROM predictions WHERE user_id = %s
         """
-        with self.pool.connection() as conn, conn.cursor(row_factory=dict_row) as cur:
+        with self._connection() as conn, conn.cursor(row_factory=dict_row) as cur:
             cur.execute(sql, (user_id,))
             stats = cur.fetchone()
         stats["recall_reel"] = stats["partis_reperes"] / stats["partis"] if stats["partis"] else None

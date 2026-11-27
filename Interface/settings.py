@@ -45,7 +45,8 @@ def _required(name: str) -> str:
 @lru_cache
 def get_settings() -> Settings:
     return Settings(
-        db_host=os.getenv("DB_HOST", "localhost"),
+        # 127.0.0.1 et non localhost : sous Windows, localhost vise d'abord l'IPv6 (::1)
+        db_host=os.getenv("DB_HOST", "127.0.0.1"),
         db_port=int(os.getenv("DB_PORT", "5432")),
         db_name=os.getenv("DB_NAME", "attrition"),
         db_user=os.getenv("DB_USER", "attrition"),

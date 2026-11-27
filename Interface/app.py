@@ -11,6 +11,7 @@ Lancer en local (avec la base et l'API démarrées, voir le README) :
     uvicorn app:app --app-dir Interface --port 8501
 """
 
+import functools
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -24,7 +25,7 @@ import pandas as pd
 from api_client import ApiClient, ApiError
 from auth import User, login, register
 from csv_import import CsvError, read_clients_csv, template_csv, to_csv_bytes
-from db import Database
+from db import Database, DatabaseUnavailable
 from labels import CHOICES, FIELD_LABELS, OUTCOME_LABELS, RISK_LABELS, translate
 from security import SecurityHeadersMiddleware
 from settings import get_settings
@@ -37,6 +38,8 @@ WWW_DIR = Path(__file__).resolve().parent / "www"
 BLUE, ORANGE, GREEN, RED, GREY = "#2563EB", "#F97316", "#16A34A", "#DC2626", "#94A3B8"
 RISK_COLORS = {"faible": GREEN, "modéré": ORANGE, "élevé": RED}
 GROUP_LABELS = {"Female": "Femmes", "Male": "Hommes", "0": "Non seniors", "1": "Seniors"}
+
+DB_DOWN_MESSAGE = "La base de données est momentanément injoignable. Réessayez dans un instant."
 
 settings = get_settings()
 database = Database(settings)
@@ -81,6 +84,20 @@ def factor_bars(factors: list[dict]):
             class_="factor-row",
         ))
     return ui.div(*rows)
+
+
+def db_safe(handler):
+    """Si la base ne répond pas, on prévient le conseiller au lieu de faire planter sa session."""
+
+    @functools.wraps(handler)
+    def wrapper(*args, **kwargs):
+        try:
+            return handler(*args, **kwargs)
+        except DatabaseUnavailable:
+            ui.notification_show(DB_DOWN_MESSAGE, type="error", duration=8)
+            return None
+
+    return wrapper
 
 
 def tiles(min_width: str, *boxes):
@@ -296,6 +313,7 @@ def server(input: Inputs, output: Outputs, session: Session):
 
     @reactive.effect
     @reactive.event(input.login_btn)
+    @db_safe
     def _login():
         user, message = login(database, input.login_username() or "", input.login_password() or "")
         if user is None:
@@ -317,6 +335,7 @@ def server(input: Inputs, output: Outputs, session: Session):
 
     @reactive.effect
     @reactive.event(input.register_btn)
+    @db_safe
     def _register():
         # Double contrôle : le bouton n'existe que si l'inscription est ouverte, mais on
         # revérifie côté serveur (un utilisateur averti peut envoyer l'événement à la main).
@@ -398,6 +417,7 @@ def server(input: Inputs, output: Outputs, session: Session):
 
     @reactive.effect
     @reactive.event(input.predict_btn)
+    @db_safe
     def _predict():
         user = current_user()
         if user is None:
@@ -461,6 +481,7 @@ def server(input: Inputs, output: Outputs, session: Session):
 
     @reactive.effect
     @reactive.event(input.batch_btn)
+    @db_safe
     def _score_batch():
         user = current_user()
         if user is None:
@@ -570,8 +591,11 @@ def server(input: Inputs, output: Outputs, session: Session):
         if user is None:
             return pd.DataFrame()
         search = (input.filter_search() or "").strip()[:50]
-        return database.get_history(user.id, risk_level=input.filter_risk() or None,
-                                    outcome=input.filter_outcome() or None, search=search or None)
+        try:
+            return database.get_history(user.id, risk_level=input.filter_risk() or None,
+                                        outcome=input.filter_outcome() or None, search=search or None)
+        except DatabaseUnavailable:
+            return pd.DataFrame()
 
     @render.data_frame
     def history_table():
@@ -593,6 +617,7 @@ def server(input: Inputs, output: Outputs, session: Session):
         })
         return render.DataGrid(shown, width="100%", height="460px", selection_mode="rows")
 
+    @db_safe
     def update_outcome(outcome: str):
         user = current_user()
         if user is None:
@@ -627,7 +652,10 @@ def server(input: Inputs, output: Outputs, session: Session):
         user = current_user()
         if user is None:
             return None
-        s = database.get_feedback_stats(user.id)
+        try:
+            s = database.get_feedback_stats(user.id)
+        except DatabaseUnavailable:
+            return ui.div(DB_DOWN_MESSAGE, class_="alert alert-warning")
 
         def pct(value):
             return "—" if value is None else f"{value:.0%}"
@@ -656,7 +684,12 @@ def server(input: Inputs, output: Outputs, session: Session):
     def portfolio() -> pd.DataFrame:
         history_version()
         user = current_user()
-        return database.get_portfolio(user.id) if user else pd.DataFrame()
+        if user is None:
+            return pd.DataFrame()
+        try:
+            return database.get_portfolio(user.id)
+        except DatabaseUnavailable:
+            return pd.DataFrame()
 
     @render.ui
     def simulation():
