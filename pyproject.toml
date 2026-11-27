@@ -38,6 +38,12 @@ packages = ["attrition"]
 [tool.pytest.ini_options]
 testpaths = ["Tests"]
 addopts = "-ra"
+filterwarnings = [
+    # Avertissements internes aux bibliothèques, sans rapport avec notre code
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated",
+    # Voulu : un test vérifie justement qu'une modalité inconnue ne fait pas planter le pipeline
+    "ignore:Found unknown categories:UserWarning",
+]
 
 # --------------------------------------------------------------------------
 #  Qualité du code

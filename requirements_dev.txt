@@ -5,3 +5,4 @@ pytest-cov==7.0.0
 ruff==0.17.5
 pre-commit==4.4.0
 dvc[s3]==3.67.1
+httpx==0.28.1   # requis par le TestClient de FastAPI

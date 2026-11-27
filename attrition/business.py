@@ -117,6 +117,20 @@ def should_contact(proba, monthly_charges, params: CampaignParams) -> np.ndarray
     return np.asarray(proba, dtype=float) * params.acceptance_rate * value > params.offer_cost
 
 
+def risk_level(proba: float, threshold: float) -> str:
+    """Niveau de risque lisible par un conseiller.
+
+    - « faible » : sous le seuil de décision, on ne contacte pas ;
+    - « modéré » : au-dessus du seuil, contact conseillé ;
+    - « élevé »  : le client a plus d'une chance sur deux de partir, contact prioritaire.
+    """
+    if proba >= max(0.5, threshold):
+        return "élevé"
+    if proba >= threshold:
+        return "modéré"
+    return "faible"
+
+
 def campaign_summary(proba, monthly_charges, contacted, params: CampaignParams) -> dict:
     """Résumé chiffré d'une campagne, prêt à afficher dans l'interface ou un email."""
     proba = np.asarray(proba, dtype=float)
