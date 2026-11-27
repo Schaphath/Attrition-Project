@@ -1,0 +1,80 @@
+/* =====================================================================
+   Attrition : feuille de style de l'interface
+   Couleurs reprises des figures du modèle (bleu principal, orange d'accent).
+   ===================================================================== */
+
+:root {
+  --blue: #2563eb;
+  --blue-dark: #1d4ed8;
+  --orange: #f97316;
+  --green: #16a34a;
+  --red: #dc2626;
+  --ink: #0f172a;
+  --muted: #64748b;
+  --line: #e2e8f0;
+  --bg: #f8fafc;
+  --card: #ffffff;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+.app-container { max-width: 1400px; padding-bottom: 2rem; }
+
+.btn-primary { background: var(--blue); border-color: var(--blue); }
+.btn-primary:hover, .btn-primary:focus { background: var(--blue-dark); border-color: var(--blue-dark); }
+
+.card { border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); }
+.card-header { background: transparent; font-weight: 600; border-bottom: 1px solid var(--line); }
+
+/* ---------- Connexion ---------- */
+.login-page { min-height: 90vh; display: flex; align-items: center; justify-content: center; }
+.login-card {
+  width: 100%; max-width: 400px; background: var(--card); padding: 2rem 2.2rem;
+  border-radius: 16px; border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(15, 23, 42, .08);
+}
+.login-brand { text-align: center; margin-bottom: 1.2rem; }
+.login-brand h2 { margin: .5rem 0 .2rem; font-weight: 700; }
+
+/* ---------- Barre du haut ---------- */
+.topbar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: .9rem 0 .6rem; margin-bottom: .4rem;
+}
+.brand { display: flex; align-items: center; gap: .6rem; font-size: 1.25rem; }
+.user-box { display: flex; align-items: center; gap: .8rem; color: var(--muted); }
+
+.nav-underline { margin-bottom: 1rem; }
+.nav-underline .nav-link.active { color: var(--blue); border-bottom-color: var(--blue); }
+
+/* ---------- Résultat d'une prédiction ---------- */
+.big-number { font-size: 3.2rem; font-weight: 700; line-height: 1; margin-top: .4rem; }
+
+.gauge { position: relative; height: 14px; background: #e2e8f0; border-radius: 999px; overflow: visible; }
+.gauge-fill { height: 100%; border-radius: 999px; transition: width .4s ease; }
+.gauge-threshold { position: absolute; top: -5px; width: 3px; height: 24px; background: var(--ink); border-radius: 2px; }
+.gauge-scale { display: flex; font-size: .75rem; color: var(--muted); margin-top: .35rem; }
+
+.badge.risk-faible { background: var(--green); }
+.badge.risk-modéré { background: var(--orange); }
+.badge.risk-élevé { background: var(--red); }
+
+.factor-row { display: grid; grid-template-columns: 45% 1fr auto; align-items: center; gap: .6rem; margin: .35rem 0; }
+.factor-label { font-size: .88rem; line-height: 1.25; }
+.factor-track { background: #f1f5f9; border-radius: 6px; height: 10px; }
+.factor-bar { height: 10px; border-radius: 6px; }
+.factor-direction { font-size: .75rem; white-space: nowrap; }
+
+.actions li { margin-bottom: .35rem; }
+
+/* ---------- Tableaux et retours terrain ---------- */
+.feedback-actions { display: flex; align-items: center; gap: .5rem; margin-top: .8rem; flex-wrap: wrap; }
+.error-table td, .error-table th { font-size: .85rem; }
+
+.bslib-value-box .value-box-title { font-size: .85rem; color: var(--muted); }
+.bslib-value-box .value-box-value { font-weight: 700; }
+
+.footer { text-align: center; color: var(--muted); font-size: .8rem; margin-top: 2rem; }

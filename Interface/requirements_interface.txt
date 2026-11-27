@@ -1,0 +1,13 @@
+# Dépendances de l'interface Shiny for Python, versions figées pour un build reproductible.
+# L'interface n'a pas besoin de scikit-learn ni du modèle : elle passe par l'API.
+shiny==1.5.0
+uvicorn==0.33.0
+starlette==1.10.0
+httpx==0.28.1
+psycopg[binary,pool]==3.2.12
+bcrypt==4.3.0
+pandas==2.2.3
+numpy==2.4.6
+pandera==0.27.0
+matplotlib==3.10.8
+python-dotenv==1.2.4

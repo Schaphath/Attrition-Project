@@ -147,13 +147,39 @@ def validate_clients(df: pd.DataFrame, with_target: bool = False) -> pd.DataFram
     return schema.validate(df, lazy=True)
 
 
+ROW_RULES = {
+    "MultipleLines incohérent avec PhoneService",
+    "Options internet incohérentes avec InternetService",
+    "TotalCharges trop élevé pour l'ancienneté et la facture",
+}
+
+
+def explain_check(check: str, column: str | None) -> str:
+    """Traduit le nom technique d'un contrôle Pandera en phrase compréhensible."""
+    if check in ROW_RULES:
+        return check
+    if check.startswith("isin") and column in CATEGORIES:
+        return "valeur non autorisée (attendu : " + ", ".join(CATEGORIES[column]) + ")"
+    if check.startswith("in_range") and column in NUMERIC_BOUNDS:
+        low, high = NUMERIC_BOUNDS[column]
+        return f"doit être compris entre {low:g} et {high:g}"
+    if check.startswith("coerce_dtype"):
+        return "nombre attendu"
+    if check == "not_nullable":
+        return "valeur manquante ou non numérique" if column in NUMERIC_BOUNDS else "valeur manquante"
+    if check == "column_in_dataframe":
+        return "colonne manquante"
+    return check
+
+
 def summarize_errors(error: pa.errors.SchemaErrors, max_errors: int = 50) -> list[dict]:
-    """Transforme les erreurs Pandera en une liste lisible : une entrée par problème.
+    """Transforme les erreurs Pandera en une liste lisible : une entrée par case fautive.
 
     Pandera signale une règle de cohérence (qui porte sur toute la ligne) une fois
-    par colonne, soit vingt fois la même erreur. On les regroupe pour n'afficher
-    qu'une phrase par ligne fautive, du type :
-        {"ligne": 12, "colonne": "tenure", "probleme": "in_range(0, 120)", "valeur": "-3"}
+    par colonne, soit vingt fois la même erreur ; et une case vide déclenche deux
+    erreurs (« pas un nombre » puis « valeur manquante »). On regroupe tout cela
+    pour n'afficher qu'une phrase par problème, du type :
+        {"ligne": 12, "colonne": "tenure", "probleme": "doit être compris entre 0 et 120", "valeur": "-3"}
     La liste est tronquée à `max_errors` : inutile de renvoyer 10 000 erreurs si tout
     un fichier est mal formé.
     """
@@ -161,22 +187,18 @@ def summarize_errors(error: pa.errors.SchemaErrors, max_errors: int = 50) -> lis
     summary, seen = [], set()
     for case in cases.itertuples(index=False):
         # Les règles de ligne n'ont pas de colonne précise : on les reconnaît à leur message
-        is_row_rule = case.check in {
-            "MultipleLines incohérent avec PhoneService",
-            "Options internet incohérentes avec InternetService",
-            "TotalCharges trop élevé pour l'ancienneté et la facture",
-        }
+        is_row_rule = case.check in ROW_RULES
         column = None if is_row_rule else case.column
         row = None if pd.isna(case.index) else int(case.index)
-        key = (row, column, case.check)
+        key = (row, column, case.check if is_row_rule else None)
         if key in seen:
             continue
         seen.add(key)
         summary.append({
             "ligne": row,
             "colonne": column,
-            "probleme": str(case.check),
-            "valeur": None if is_row_rule else str(case.failure_case),
+            "probleme": explain_check(str(case.check), column),
+            "valeur": None if is_row_rule or pd.isna(case.failure_case) else str(case.failure_case),
         })
         if len(summary) >= max_errors:
             break
