@@ -1,0 +1,252 @@
+{
+  "project": "attrition",
+  "model": "XGBoost",
+  "hyperparameters": {
+    "n_estimators": 250,
+    "learning_rate": 0.03316915253924028,
+    "max_depth": 3,
+    "min_child_weight": 1.0987540219274108,
+    "subsample": 0.6048846723541508,
+    "colsample_bytree": 0.8811137184706191,
+    "reg_lambda": 0.04211526765746434
+  },
+  "calibration": "aucune",
+  "decision_threshold": 0.25,
+  "threshold_strategy": "gain de campagne maximal (validation croisée sur l'entraînement)",
+  "campaign_params": {
+    "offer_cost": 70.0,
+    "acceptance_rate": 0.3,
+    "horizon_months": 12
+  },
+  "input_columns": [
+    "gender",
+    "SeniorCitizen",
+    "Partner",
+    "Dependents",
+    "tenure",
+    "PhoneService",
+    "MultipleLines",
+    "InternetService",
+    "OnlineSecurity",
+    "OnlineBackup",
+    "DeviceProtection",
+    "TechSupport",
+    "StreamingTV",
+    "StreamingMovies",
+    "Contract",
+    "PaperlessBilling",
+    "PaymentMethod",
+    "MonthlyCharges",
+    "TotalCharges"
+  ],
+  "engineered_features": [
+    "n_services",
+    "auto_payment"
+  ],
+  "excluded_from_model": [
+    "gender",
+    "PhoneService"
+  ],
+  "sklearn_version": "1.8.0",
+  "trained_at": "2026-11-27T04:11:14+00:00",
+  "n_train": 5634,
+  "n_test": 1409,
+  "churn_rate_train": 0.2654,
+  "test_metrics": {
+    "roc_auc": 0.8489,
+    "average_precision": 0.6699,
+    "recall": 0.8128,
+    "precision": 0.5058,
+    "f1": 0.6236,
+    "brier": 0.1339,
+    "brier_avant_calibration": 0.1339,
+    "log_loss": 0.4123,
+    "lift_top10": 2.8794,
+    "taux_contact": 0.4265
+  },
+  "business_metrics": {
+    "gain_campagne_modele": 39448.58,
+    "gain_contacter_tout_le_monde": -656.36,
+    "gain_regle_individuelle": 42220.3,
+    "gain_supplementaire_vs_tout_le_monde": 40104.94,
+    "gain_par_client_test": 28.0,
+    "n_clients_test": 1409
+  },
+  "quality_gates": {
+    "roc_auc": 0.82,
+    "average_precision": 0.6,
+    "recall": 0.6,
+    "brier": 0.16
+  },
+  "quality_gates_passed": true,
+  "cv_comparison": [
+    {
+      "Model": "XGBoost",
+      "AUC_PR": 0.6683,
+      "AUC_PR_std": 0.0219,
+      "AUC_ROC": 0.8462,
+      "Brier": 0.1347,
+      "LogLoss": 0.4155
+    },
+    {
+      "Model": "Random Forest",
+      "AUC_PR": 0.6633,
+      "AUC_PR_std": 0.0214,
+      "AUC_ROC": 0.8471,
+      "Brier": 0.1349,
+      "LogLoss": 0.4159
+    },
+    {
+      "Model": "Logistic Regression",
+      "AUC_PR": 0.6614,
+      "AUC_PR_std": 0.0191,
+      "AUC_ROC": 0.8463,
+      "Brier": 0.135,
+      "LogLoss": 0.4164
+    },
+    {
+      "Model": "Hist Gradient Boosting",
+      "AUC_PR": 0.6603,
+      "AUC_PR_std": 0.0185,
+      "AUC_ROC": 0.844,
+      "Brier": 0.1358,
+      "LogLoss": 0.4206
+    },
+    {
+      "Model": "LightGBM",
+      "AUC_PR": 0.6526,
+      "AUC_PR_std": 0.0249,
+      "AUC_ROC": 0.8415,
+      "Brier": 0.1374,
+      "LogLoss": 0.426
+    },
+    {
+      "Model": "Naive Bayes",
+      "AUC_PR": 0.615,
+      "AUC_PR_std": 0.0171,
+      "AUC_ROC": 0.8213,
+      "Brier": 0.2887,
+      "LogLoss": 3.1678
+    }
+  ],
+  "calibration_cv": {
+    "aucune": {
+      "brier": 0.1334,
+      "log_loss": 0.4114
+    },
+    "sigmoid": {
+      "brier": 0.1347,
+      "log_loss": 0.4199
+    },
+    "isotonic": {
+      "brier": 0.1335,
+      "log_loss": 0.4239
+    }
+  },
+  "fairness": {
+    "gender": {
+      "groupes": {
+        "Female": {
+          "n": 687,
+          "taux_depart_reel": 0.2809,
+          "taux_contact": 0.4207,
+          "recall": 0.7927,
+          "precision": 0.5294
+        },
+        "Male": {
+          "n": 722,
+          "taux_depart_reel": 0.2507,
+          "taux_contact": 0.4321,
+          "recall": 0.8343,
+          "precision": 0.484
+        }
+      },
+      "ecart_recall": 0.0416
+    },
+    "SeniorCitizen": {
+      "groupes": {
+        "0": {
+          "n": 1187,
+          "taux_depart_reel": 0.2325,
+          "taux_contact": 0.3741,
+          "recall": 0.7717,
+          "precision": 0.4797
+        },
+        "1": {
+          "n": 222,
+          "taux_depart_reel": 0.4414,
+          "taux_contact": 0.7072,
+          "recall": 0.9286,
+          "precision": 0.5796
+        }
+      },
+      "ecart_recall": 0.1569
+    }
+  },
+  "shap_top_features": [
+    {
+      "variable": "Contract_Month-to-month",
+      "importance": 0.5795
+    },
+    {
+      "variable": "tenure",
+      "importance": 0.4753
+    },
+    {
+      "variable": "MonthlyCharges",
+      "importance": 0.2513
+    },
+    {
+      "variable": "OnlineSecurity_No",
+      "importance": 0.2369
+    },
+    {
+      "variable": "InternetService_Fiber optic",
+      "importance": 0.2277
+    },
+    {
+      "variable": "TechSupport_No",
+      "importance": 0.1733
+    },
+    {
+      "variable": "Contract_Two year",
+      "importance": 0.1599
+    },
+    {
+      "variable": "PaymentMethod_Electronic check",
+      "importance": 0.1493
+    },
+    {
+      "variable": "TotalCharges",
+      "importance": 0.137
+    },
+    {
+      "variable": "PaperlessBilling_Yes",
+      "importance": 0.1088
+    },
+    {
+      "variable": "MultipleLines_No",
+      "importance": 0.0982
+    },
+    {
+      "variable": "OnlineBackup_No",
+      "importance": 0.0777
+    },
+    {
+      "variable": "StreamingMovies_Yes",
+      "importance": 0.0576
+    },
+    {
+      "variable": "Dependents_Yes",
+      "importance": 0.0552
+    },
+    {
+      "variable": "SeniorCitizen",
+      "importance": 0.0547
+    }
+  ],
+  "artifacts_sha256": {
+    "attrition_pipeline.joblib": "d03216510893d7d9b0fc0d9d50281945e85b8fa3232123bcb9ecadbd3d68dd2f",
+    "attrition_explainer.joblib": "163a4dbd0e163963c51e2d622a394ed55a65cc49d2a4f8c4fac492e7068f53cb"
+  }
+}

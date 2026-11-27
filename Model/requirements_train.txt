@@ -1,0 +1,14 @@
+# Dépendances de l'entraînement (Model/train.py), utilisées en local et par l'image attrition-trainer.
+# scikit-learn doit être STRICTEMENT identique à celui de l'API : le modèle sauvegardé en dépend.
+# Les versions sont figées pour que deux entraînements donnent le même résultat.
+scikit-learn==1.8.0
+xgboost==3.4.1
+lightgbm==4.6.0
+optuna==4.6.0
+shap==0.50.0
+pandas==2.2.3
+numpy==2.4.6
+pandera==0.27.0
+joblib==1.6.0
+matplotlib==3.10.8
+mlflow==3.18.0

@@ -1,0 +1,41 @@
+# --- Secrets : ne jamais les versionner ---
+.env
+.env.*
+!.env.example
+
+# --- Environnements Python ---
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# --- Outils ---
+.pytest_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+.ipynb_checkpoints/
+.vscode/
+.idea/
+
+# --- MLflow : la base et les artefacts restent en local ---
+mlflow.db
+mlruns/
+mlartifacts/
+
+# --- Données : versionnées avec DVC, pas avec git (voir Data.dvc) ---
+/Data
+
+# --- Notes de travail internes (reprise du projet), gardées en local ---
+Suivi/
+
+# --- Divers ---
+Tests_results/
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini

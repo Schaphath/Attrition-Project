@@ -1,0 +1,61 @@
+# Configuration du projet.
+#
+# Le dossier attrition/ est un petit paquet Python partagé : l'entraînement, l'API,
+# l'interface et le monitoring importent tous le même code pour décrire un client,
+# préparer les variables et calculer la rentabilité. Une seule source de vérité,
+# donc aucun risque que l'API prépare les données autrement que l'entraînement.
+#
+# Installation en local (dans l'environnement virtuel) :
+#   pip install -e .
+
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "attrition"
+version = "2.0.0"
+description = "Prédiction de l'attrition client (churn) : de l'analyse exploratoire au monitoring en production."
+authors = [{ name = "Madiba" }]
+license = "MIT"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+# Dépendances minimales du paquet partagé. Chaque service (API, interface,
+# entraînement) fige ensuite ses propres versions dans son requirements_*.txt.
+dependencies = [
+    "numpy>=2.0",
+    "pandas>=2.2,<3",
+    "scikit-learn==1.8.0",
+    "pandera>=0.22",
+]
+
+[tool.setuptools]
+packages = ["attrition"]
+
+# --------------------------------------------------------------------------
+#  Tests
+# --------------------------------------------------------------------------
+[tool.pytest.ini_options]
+testpaths = ["Tests"]
+addopts = "-ra"
+
+# --------------------------------------------------------------------------
+#  Qualité du code
+# --------------------------------------------------------------------------
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["Notebook", "Data", "Suivi"]
+
+[tool.ruff.lint]
+# E/F : erreurs de base, I : ordre des imports, B : pièges courants,
+# UP : syntaxe Python moderne, S : règles de sécurité (bandit), SIM : simplifications
+select = ["E", "F", "I", "B", "UP", "S", "SIM"]
+ignore = [
+    "S101",  # assert est la base de pytest
+]
+
+[tool.ruff.lint.per-file-ignores]
+# matplotlib.use("Agg") doit être appelé avant d'importer pyplot.
+# git rev-parse est lancé avec une commande fixe, sans entrée utilisateur.
+"Model/train.py" = ["E402", "S603", "S607"]
