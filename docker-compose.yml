@@ -1,0 +1,123 @@
+# =============================================================================
+#  Attrition : application (développement), images construites depuis le code
+#
+#  Application seule :
+#    docker compose up -d --build
+#  Application + monitoring, alertes email et réentraînement :
+#    docker compose -f docker-compose.yml -f docker-compose.monitoring.yml up -d --build
+#
+#  Accès (uniquement depuis cette machine) :
+#    Interface   http://127.0.0.1:8511
+#    API         http://127.0.0.1:8010/docs
+#
+#  Les ports sont différents de ceux d'OncoScan (8000, 8501…) : les deux projets
+#  peuvent tourner en même temps.
+# =============================================================================
+
+# Nom de projet fixe : sans lui, Docker nommerait volumes et réseaux d'après le
+# dossier, et renommer le dossier ferait « disparaître » la base de données.
+name: attrition
+
+x-logging: &logging
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+# Durcissement commun : aucune capacité Linux, pas d'élévation de privilèges,
+# système de fichiers en lecture seule (seul /tmp est inscriptible, en mémoire).
+x-hardening: &hardening
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  tmpfs: ["/tmp:size=256m"]
+
+services:
+  postgres:
+    <<: *logging
+    image: postgres:16-alpine
+    container_name: attrition-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:?DB_NAME doit être défini dans .env}
+      POSTGRES_USER: ${DB_USER:?DB_USER doit être défini dans .env}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD doit être défini dans .env}
+      # Utilisateur en lecture seule créé au premier démarrage (Database/02_monitoring_user.sh)
+      MONITORING_DB_USER: ${MONITORING_DB_USER:-attrition_monitoring}
+      MONITORING_DB_PASSWORD: ${MONITORING_DB_PASSWORD:-}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Exécutés uniquement à la toute première création du volume, dans l'ordre alphabétique
+      - ./Database/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+      - ./Database/02_monitoring_user.sh:/docker-entrypoint-initdb.d/02_monitoring_user.sh:ro
+    # Développement uniquement : la base est joignable depuis cette machine pour les tests,
+    # le script de démonstration et le réentraînement en local. Jamais en production.
+    ports:
+      - "127.0.0.1:${DB_PORT:-55432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks: [db-net]
+
+  api:
+    <<: [*logging, *hardening]
+    build:
+      context: .
+      dockerfile: Api/Dockerfile
+      args:
+        VERSION: ${VERSION:?VERSION doit être défini dans .env}
+    image: ${DOCKERHUB_USER:-schaphath}/attrition-api:${VERSION}
+    container_name: attrition-api
+    restart: unless-stopped
+    environment:
+      API_KEY: ${API_KEY:?API_KEY doit être défini dans .env}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      ENABLE_DOCS: ${ENABLE_DOCS:-true}
+      # Facultatif : empreinte attendue du modèle, refusé s'il a été modifié
+      MODEL_SHA256: ${MODEL_SHA256:-}
+    ports:
+      - "127.0.0.1:8010:8000"
+    networks: [app-net]   # l'API n'a pas besoin de la base de données
+
+  interface:
+    <<: [*logging, *hardening]
+    build:
+      context: .
+      dockerfile: Interface/Dockerfile
+      args:
+        VERSION: ${VERSION}
+    image: ${DOCKERHUB_USER:-schaphath}/attrition-app:${VERSION}
+    container_name: attrition-app
+    restart: unless-stopped
+    environment:
+      API_URL: http://api:8000
+      API_KEY: ${API_KEY}
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-false}
+      APP_TIMEZONE: ${APP_TIMEZONE:-Europe/Paris}
+      SESSION_TIMEOUT_MINUTES: ${SESSION_TIMEOUT_MINUTES:-30}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    ports:
+      # Seul point d'entrée destiné aux utilisateurs. En HTTP, les mots de passe
+      # circulent en clair : en production, placer un reverse proxy HTTPS devant.
+      - "127.0.0.1:8511:8511"
+    networks: [app-net, db-net]
+
+volumes:
+  pgdata:
+
+networks:
+  app-net:       # interface <-> API
+  db-net:        # interface, monitoring <-> base de données

@@ -1,0 +1,42 @@
+# Les images sont construites depuis la racine du projet.
+# Tout ce qui n'est pas exclu ici part dans le contexte de build : on garde le strict nécessaire.
+
+# Secrets : ne doivent JAMAIS se retrouver dans une image
+**/.env
+**/.env.*
+
+# Git, CI, éditeurs, notes de travail
+.git
+.github
+.vscode
+.idea
+.dvc
+Suivi/
+
+# Python et outils
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/.ruff_cache
+**/.ipynb_checkpoints
+.venv/
+venv/
+*.egg-info/
+
+# Suivi des expériences, résultats locaux
+mlflow.db
+mlruns/
+mlartifacts/
+Tests_results/
+*.log
+
+# Dossiers qui ne servent à aucune image (les données sont montées en volume au besoin)
+Data/
+Notebook/
+Image_models/
+Tests/
+Demo/
+Load/
+docs/
+*.md
+docker-compose*.yml

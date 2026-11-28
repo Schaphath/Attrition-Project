@@ -1,0 +1,85 @@
+# Règles d'alerte. Chaque alerte porte :
+#   - severity : critical (intervenir tout de suite) ou warning (à regarder dans la journée) ;
+#   - category : technique, modele ou metier, pour savoir qui doit réagir ;
+#   - summary / description : le texte de l'email, en français.
+# Les seuils sont volontairement simples : à affiner avec du trafic réel.
+
+groups:
+  # ------------------------------------------------------------------------
+  #  Santé technique du service
+  # ------------------------------------------------------------------------
+  - name: attrition-technique
+    rules:
+      - alert: ApiIndisponible
+        expr: up{job="attrition-api"} == 0
+        for: 1m
+        labels: {severity: critical, category: technique}
+        annotations:
+          summary: "L'API de prédiction ne répond plus"
+          description: "Prometheus n'arrive plus à joindre l'API depuis plus d'une minute. Les conseillers ne peuvent plus obtenir de score."
+
+      - alert: ApiErreursServeur
+        expr: |
+          sum(rate(http_requests_total{job="attrition-api", status="5xx"}[5m]))
+            / clamp_min(sum(rate(http_requests_total{job="attrition-api"}[5m])), 1e-9) > 0.05
+        for: 5m
+        labels: {severity: warning, category: technique}
+        annotations:
+          summary: "Plus de 5 % d'erreurs serveur sur l'API"
+          description: "Taux d'erreurs 5xx : {{ $value | humanizePercentage }} sur les 5 dernières minutes. Consulter les logs : docker compose logs api"
+
+      - alert: ApiLente
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(http_request_duration_seconds_bucket{job="attrition-api", handler="/predict"}[5m]))
+          ) > 1
+        for: 10m
+        labels: {severity: warning, category: technique}
+        annotations:
+          summary: "Latence p95 de /predict supérieure à 1 seconde"
+          description: "95 % des prédictions répondent en moins de {{ $value | humanizeDuration }}, au-delà de l'objectif d'une seconde."
+
+      - alert: SurveillanceEnPanne
+        expr: attrition_monitoring_last_run_success == 0 or up{job="attrition-evidently"} == 0
+        for: 15m
+        labels: {severity: warning, category: technique}
+        annotations:
+          summary: "Le job de surveillance du modèle ne fonctionne plus"
+          description: "La dérive et la performance réelle ne sont plus calculées : le modèle n'est plus surveillé."
+
+  # ------------------------------------------------------------------------
+  #  Santé du modèle
+  # ------------------------------------------------------------------------
+  - name: attrition-modele
+    rules:
+      - alert: DeriveDesDonnees
+        expr: attrition_drift_share > 0.5
+        for: 15m
+        labels: {severity: warning, category: modele}
+        annotations:
+          summary: "Le profil des clients a changé par rapport à l'entraînement"
+          description: "{{ $value | humanizePercentage }} des variables surveillées ont dérivé. Le modèle travaille sur des clients différents de ceux qu'il a appris : un réentraînement est recommandé."
+
+      - alert: RecallReelEnBaisse
+        expr: attrition_live_recall < 0.6 and attrition_confirmed_rows >= 30
+        for: 15m
+        labels: {severity: critical, category: modele}
+        annotations:
+          summary: "Le modèle rate trop de clients qui partent"
+          description: "Sur les issues saisies par les conseillers, seuls {{ $value | humanizePercentage }} des clients partis avaient été signalés (objectif : 60 % minimum)."
+
+  # ------------------------------------------------------------------------
+  #  Signal métier
+  # ------------------------------------------------------------------------
+  - name: attrition-metier
+    rules:
+      - alert: HausseClientsARisque
+        expr: |
+          sum(increase(attrition_predictions_total{decision="contacter"}[1h]))
+            / clamp_min(sum(increase(attrition_predictions_total[1h])), 1) > 0.6
+          and sum(increase(attrition_predictions_total[1h])) > 50
+        for: 15m
+        labels: {severity: warning, category: metier}
+        annotations:
+          summary: "Forte hausse des clients à risque de départ"
+          description: "{{ $value | humanizePercentage }} des clients scorés dans la dernière heure sont à contacter (environ 43 % habituellement). Offre concurrente, incident réseau ou hausse de prix ? À signaler au service rétention."

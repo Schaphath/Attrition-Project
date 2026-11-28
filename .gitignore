@@ -39,3 +39,6 @@ Tests_results/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# --- Anciens champions archivés par le réentraînement (gardés en local) ---
+Save_models/archive/

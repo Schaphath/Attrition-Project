@@ -518,17 +518,27 @@ def load_training_data(path: Path) -> pd.DataFrame:
 
 
 def train_model(df: pd.DataFrame, n_trials: int = 40, params: business.CampaignParams | None = None,
-                save: bool = True, output_dir: Path = MODELS_DIR) -> dict:
-    """Entraîne, évalue et sauvegarde le modèle. Renvoie tout ce qu'il faut pour MLflow."""
+                save: bool = True, output_dir: Path = MODELS_DIR, test_df: pd.DataFrame | None = None) -> dict:
+    """Entraîne, évalue et sauvegarde le modèle. Renvoie tout ce qu'il faut pour MLflow.
+
+    Par défaut, `df` est découpé en entraînement (80 %) et test (20 %). Si `test_df`
+    est fourni, `df` sert entièrement à l'entraînement et `test_df` à l'évaluation :
+    c'est ce qu'utilise le réentraînement, pour évaluer le champion et le challenger
+    sur exactement les mêmes clients.
+    """
     params = params or business.CampaignParams()
 
     X = df[MODEL_INPUT_COLUMNS]
     y = df[TARGET].astype(int)
     print(f"Clients : {len(df)} | partants : {y.sum()} ({y.mean():.1%})\n")
 
-    X_train, X_test, y_train, y_test = train_test_split(
-        X, y, test_size=TEST_SIZE, random_state=RANDOM_STATE, stratify=y
-    )
+    if test_df is None:
+        X_train, X_test, y_train, y_test = train_test_split(
+            X, y, test_size=TEST_SIZE, random_state=RANDOM_STATE, stratify=y
+        )
+    else:
+        X_train, y_train = X, y
+        X_test, y_test = test_df[MODEL_INPUT_COLUMNS], test_df[TARGET].astype(int)
     y_train, y_test = y_train.to_numpy(), y_test.to_numpy()
     print(f"Entraînement : {len(X_train)} clients | test : {len(X_test)} clients (mis de côté)\n")
 
@@ -720,23 +730,31 @@ def git_commit() -> str:
         return "inconnu"
 
 
-def log_to_mlflow(outputs: dict, data_path: Path, df: pd.DataFrame) -> None:
+def log_to_mlflow(outputs: dict, data_path: Path, df: pd.DataFrame, extra_tags: dict | None = None,
+                  alias: str | None = None) -> str | None:
     """Trace l'expérience : paramètres, métriques, figures, empreinte des données et modèle.
 
     Chaque entraînement crée aussi une nouvelle version du modèle « attrition » dans
     le registre MLflow : on peut comparer les versions et revenir en arrière. Le
     fichier .joblib de Save_models/ reste celui que l'API utilise.
+
+    `alias` (« champion » ou « challenger ») est posé sur la version créée : dans le
+    registre, l'alias champion désigne toujours le modèle en production.
+    Renvoie le numéro de version enregistré.
     """
     import mlflow  # import local : MLflow n'est requis que pour l'entraînement
     import mlflow.sklearn
+    from mlflow import MlflowClient
     from mlflow.models import infer_signature
 
     tracking_uri = os.getenv("MLFLOW_TRACKING_URI") or DEFAULT_TRACKING_URI
     mlflow.set_tracking_uri(tracking_uri)
 
-    # Avec la base SQLite locale, les artefacts vont dans ./mlruns (ignoré par git)
+    # Avec une base SQLite, les artefacts vont dans un dossier local (./mlruns par défaut,
+    # ou celui de MLFLOW_ARTIFACT_DIR, utilisé dans le conteneur du trainer)
     if mlflow.get_experiment_by_name(MLFLOW_EXPERIMENT) is None:
-        location = (BASE_DIR / "mlruns").as_uri() if tracking_uri.startswith("sqlite") else None
+        artifact_dir = Path(os.getenv("MLFLOW_ARTIFACT_DIR") or BASE_DIR / "mlruns")
+        location = artifact_dir.resolve().as_uri() if tracking_uri.startswith("sqlite") else None
         mlflow.create_experiment(MLFLOW_EXPERIMENT, artifact_location=location)
     mlflow.set_experiment(MLFLOW_EXPERIMENT)
 
@@ -744,9 +762,10 @@ def log_to_mlflow(outputs: dict, data_path: Path, df: pd.DataFrame) -> None:
     with mlflow.start_run(run_name=f"{meta['model']} - {meta['trained_at']}"):
         mlflow.set_tags({
             "git_commit": git_commit(),
-            "data_sha256": file_sha256(data_path) if data_path.exists() else "reconstruit depuis le brut",
+            "data_sha256": file_sha256(data_path) if data_path.exists() else "construit en mémoire",
             "sklearn_version": meta["sklearn_version"],
             "quality_gates_passed": str(meta["quality_gates_passed"]),
+            **(extra_tags or {}),
         })
         mlflow.log_params({
             "model": meta["model"],
@@ -773,7 +792,7 @@ def log_to_mlflow(outputs: dict, data_path: Path, df: pd.DataFrame) -> None:
         example = outputs["X_test"].head(5)
         # Format cloudpickle : le modèle contient notre propre classe FeatureEngineer,
         # que le format skops refuserait. Le modèle enregistré ne sert qu'au registre.
-        mlflow.sklearn.log_model(
+        info = mlflow.sklearn.log_model(
             outputs["model"],
             name="model",
             signature=infer_signature(example, outputs["model"].predict_proba(example)[:, 1]),
@@ -781,7 +800,12 @@ def log_to_mlflow(outputs: dict, data_path: Path, df: pd.DataFrame) -> None:
             registered_model_name=MLFLOW_REGISTERED_MODEL,
             serialization_format="cloudpickle",
         )
-    print(f"Expérience tracée dans MLflow ({tracking_uri})")
+    version = str(info.registered_model_version) if info.registered_model_version else None
+    if alias and version:
+        MlflowClient().set_registered_model_alias(MLFLOW_REGISTERED_MODEL, alias, version)
+    print(f"Expérience tracée dans MLflow ({tracking_uri}), version {version}"
+          + (f", alias « {alias} »" if alias else ""))
+    return version
 
 
 def parse_args() -> argparse.Namespace:

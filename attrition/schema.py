@@ -102,6 +102,29 @@ def total_is_plausible(df: pd.DataFrame) -> pd.Series:
     return df["TotalCharges"] <= plafond
 
 
+# Les règles de cohérence entre colonnes, avec le message affiché en cas d'erreur.
+# Une seule définition, utilisée par Pandera (entraînement, import CSV) et par l'API.
+ROW_CHECKS = {
+    "MultipleLines incohérent avec PhoneService": phone_is_consistent,
+    "Options internet incohérentes avec InternetService": internet_is_consistent,
+    "TotalCharges trop élevé pour l'ancienneté et la facture": total_is_plausible,
+}
+
+
+def consistency_errors(df: pd.DataFrame) -> list[dict]:
+    """Contrôle rapide des seules règles de cohérence, pour des données déjà typées.
+
+    L'API l'utilise à la place de la validation Pandera complète : Pydantic a déjà
+    vérifié chaque champ (types, bornes, modalités), et Pandera coûte environ 200 ms
+    par appel, quand ce contrôle-ci prend moins d'une milliseconde.
+    """
+    errors = []
+    for message, rule in ROW_CHECKS.items():
+        for row in df.index[~rule(df)]:
+            errors.append({"ligne": int(row), "colonne": None, "probleme": message, "valeur": None})
+    return sorted(errors, key=lambda e: e["ligne"])
+
+
 def _build_client_schema(with_target: bool) -> pa.DataFrameSchema:
     columns: dict[str, pa.Column] = {}
 
@@ -117,11 +140,7 @@ def _build_client_schema(with_target: bool) -> pa.DataFrameSchema:
 
     return pa.DataFrameSchema(
         columns,
-        checks=[
-            pa.Check(phone_is_consistent, error="MultipleLines incohérent avec PhoneService"),
-            pa.Check(internet_is_consistent, error="Options internet incohérentes avec InternetService"),
-            pa.Check(total_is_plausible, error="TotalCharges trop élevé pour l'ancienneté et la facture"),
-        ],
+        checks=[pa.Check(rule, error=message) for message, rule in ROW_CHECKS.items()],
         # On ignore les colonnes en trop (un identifiant client, par exemple) au lieu de
         # les refuser : l'API et l'interface ne transmettent de toute façon au modèle
         # que les colonnes de MODEL_INPUT_COLUMNS.
@@ -147,11 +166,7 @@ def validate_clients(df: pd.DataFrame, with_target: bool = False) -> pd.DataFram
     return schema.validate(df, lazy=True)
 
 
-ROW_RULES = {
-    "MultipleLines incohérent avec PhoneService",
-    "Options internet incohérentes avec InternetService",
-    "TotalCharges trop élevé pour l'ancienneté et la facture",
-}
+ROW_RULES = set(ROW_CHECKS)
 
 
 def explain_check(check: str, column: str | None) -> str:

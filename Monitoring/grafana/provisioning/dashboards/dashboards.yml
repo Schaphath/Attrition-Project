@@ -1,0 +1,13 @@
+# Les tableaux de bord JSON du dossier dashboards/ sont importés au démarrage,
+# dans un dossier « Attrition ». Une modification faite dans l'interface de Grafana
+# doit être exportée en JSON et recopiée ici, sinon elle sera perdue.
+apiVersion: 1
+
+providers:
+  - name: attrition
+    folder: Attrition
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards

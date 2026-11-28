@@ -6,3 +6,5 @@ ruff==0.17.5
 pre-commit==4.4.0
 dvc[s3]==3.67.1
 httpx==0.28.1   # requis par le TestClient de FastAPI
+locust==2.47.0   # test de charge de l'API (Load/locustfile.py)
+pyyaml==6.0.4   # lecture des règles d'alerte dans les tests

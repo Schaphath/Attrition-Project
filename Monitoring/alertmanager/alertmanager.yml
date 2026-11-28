@@ -1,0 +1,34 @@
+# Configuration d'Alertmanager : que faire des alertes déclenchées par Prometheus.
+#
+# Le chemin d'une alerte :
+#   Prometheus (règle vraie) -> Alertmanager (regroupe, évite les doublons, rappelle)
+#   -> notifier (met en forme et envoie l'email) -> boîte mail de l'équipe
+#
+# Alertmanager n'envoie pas les emails lui-même : il appelle le service « notifier ».
+# Ainsi, aucun mot de passe SMTP n'est écrit dans ce fichier : il reste dans le .env,
+# lu uniquement par le notifier.
+
+route:
+  receiver: notifier
+  # Toutes les alertes du même nom sont envoyées dans un seul email
+  group_by: [alertname]
+  group_wait: 30s          # on attend un peu pour regrouper les alertes simultanées
+  group_interval: 5m       # délai avant d'envoyer les nouveautés d'un groupe déjà signalé
+  repeat_interval: 12h     # rappel si le problème n'est toujours pas résolu
+  routes:
+    # Les alertes critiques sont rappelées plus souvent
+    - matchers: [severity="critical"]
+      receiver: notifier
+      repeat_interval: 2h
+
+receivers:
+  - name: notifier
+    webhook_configs:
+      - url: http://notifier:8090/alertmanager
+        send_resolved: true   # un email aussi quand le problème est réglé
+        max_alerts: 20
+
+# Quand l'API est complètement arrêtée, inutile d'envoyer en plus « API lente » et « erreurs serveur »
+inhibit_rules:
+  - source_matchers: [alertname="ApiIndisponible"]
+    target_matchers: [alertname=~"ApiErreursServeur|ApiLente"]

@@ -1,0 +1,229 @@
+# =============================================================================
+#  Attrition : surveillance, alertes par email et réentraînement
+#
+#  Se superpose au compose de l'application sans le modifier :
+#    dev  : docker compose -f docker-compose.yml -f docker-compose.monitoring.yml up -d --build
+#    prod : docker compose -f docker-compose.prod.yml -f docker-compose.monitoring.yml up -d
+#
+#  Accès (uniquement depuis cette machine) :
+#    Grafana       http://127.0.0.1:3010   compte GRAFANA_ADMIN_USER / GRAFANA_ADMIN_PASSWORD du .env
+#    Prometheus    http://127.0.0.1:9091
+#    Alertmanager  http://127.0.0.1:9094
+#    Evidently     http://127.0.0.1:8086   rapports de dérive
+#    MLflow        http://127.0.0.1:5010   expériences et registre des modèles
+#    Mailpit       http://127.0.0.1:8026   boîte mail de test : tous les emails y arrivent
+#                                          tant que SMTP_HOST vaut « mailpit »
+# =============================================================================
+
+x-logging: &logging
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+x-hardening: &hardening
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  tmpfs: ["/tmp:size=256m"]
+
+# Accès en LECTURE SEULE à la base (utilisateur créé par Database/02_monitoring_user.sh)
+x-monitoring-db: &monitoring-db
+  DB_HOST: postgres
+  DB_PORT: "5432"
+  DB_NAME: ${DB_NAME}
+  DB_USER: ${MONITORING_DB_USER:-attrition_monitoring}
+  DB_PASSWORD: ${MONITORING_DB_PASSWORD:?MONITORING_DB_PASSWORD doit être défini dans .env}
+
+services:
+  prometheus:
+    <<: [*logging, *hardening]
+    image: prom/prometheus:v3.16.0
+    container_name: attrition-prometheus
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-30d}
+      - --web.external-url=http://127.0.0.1:9091
+    volumes:
+      - ./Monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./Monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+    ports: ["127.0.0.1:9091:9090"]
+    networks: [app-net, monitoring-net]   # app-net : pour lire api:8000/metrics
+    depends_on: [api]
+
+  alertmanager:
+    <<: [*logging, *hardening]
+    image: prom/alertmanager:v0.29.0
+    container_name: attrition-alertmanager
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+      - --web.external-url=http://127.0.0.1:9094
+    volumes:
+      - ./Monitoring/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager-data:/alertmanager
+    ports: ["127.0.0.1:9094:9093"]
+    networks: [monitoring-net]
+
+  notifier:
+    <<: [*logging, *hardening]
+    build:
+      context: .
+      dockerfile: Monitoring/notifier/Dockerfile
+      args: {VERSION: "${VERSION}"}
+    image: ${DOCKERHUB_USER:-schaphath}/attrition-notifier:${VERSION}
+    container_name: attrition-notifier
+    restart: unless-stopped
+    environment:
+      <<: *monitoring-db
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_SECURITY: ${SMTP_SECURITY:-none}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-attrition@example.com}
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-equipe-data@example.com}
+      REPORT_EMAIL_TO: ${REPORT_EMAIL_TO:-}
+      NOTIFIER_TOKEN: ${NOTIFIER_TOKEN:?NOTIFIER_TOKEN doit être défini dans .env}
+      TRAINER_TOKEN: ${TRAINER_TOKEN:?TRAINER_TOKEN doit être défini dans .env}
+      AUTO_RETRAIN: ${AUTO_RETRAIN:-false}
+      APP_TIMEZONE: ${APP_TIMEZONE:-Europe/Paris}
+      REPORT_WEEKDAY: ${REPORT_WEEKDAY:-0}
+      REPORT_HOUR: ${REPORT_HOUR:-8}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    # Aucun port publié : seuls Alertmanager et le trainer lui parlent, sur le réseau interne
+    networks: [monitoring-net, db-net, mail-net]
+
+  # Boîte mail de test : capture tous les emails pour les lire dans un navigateur.
+  # Pour envoyer de vrais emails, renseigner SMTP_HOST, SMTP_PORT, SMTP_SECURITY, SMTP_USER
+  # et SMTP_PASSWORD dans le .env (voir Monitoring/README.md).
+  mailpit:
+    <<: *logging
+    image: axllent/mailpit:v1.28.0
+    container_name: attrition-mailpit
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      MP_MAX_MESSAGES: "500"
+    ports: ["127.0.0.1:8026:8025"]
+    networks: [mail-net]
+
+  evidently:
+    <<: [*logging, *hardening]
+    build:
+      context: .
+      dockerfile: Monitoring/evidently/Dockerfile
+      args: {VERSION: "${VERSION}"}
+    image: ${DOCKERHUB_USER:-schaphath}/attrition-evidently:${VERSION}
+    container_name: attrition-evidently
+    restart: unless-stopped
+    environment:
+      <<: *monitoring-db
+      WINDOW_DAYS: ${EVIDENTLY_WINDOW_DAYS:-30}
+      INTERVAL_SECONDS: ${EVIDENTLY_INTERVAL_SECONDS:-3600}
+      MIN_ROWS: ${EVIDENTLY_MIN_ROWS:-50}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    volumes:
+      # Les données d'entraînement servent de référence pour mesurer la dérive
+      - ./Data/process/churn_clean.csv:/app/reference/churn_clean.csv:ro
+      - evidently-reports:/app/reports
+    ports: ["127.0.0.1:8086:8085"]
+    networks: [db-net, monitoring-net]
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  trainer:
+    <<: [*logging, *hardening]
+    build:
+      context: .
+      dockerfile: Model/Dockerfile
+      args: {VERSION: "${VERSION}"}
+    image: ${DOCKERHUB_USER:-schaphath}/attrition-trainer:${VERSION}
+    container_name: attrition-trainer
+    restart: unless-stopped
+    environment:
+      <<: *monitoring-db
+      TRAINER_TOKEN: ${TRAINER_TOKEN}
+      NOTIFIER_TOKEN: ${NOTIFIER_TOKEN}
+      RETRAIN_TRIALS: ${RETRAIN_TRIALS:-20}
+      RETRAIN_INTERVAL_DAYS: ${RETRAIN_INTERVAL_DAYS:-0}
+      RETRAIN_MIN_HOURS: ${RETRAIN_MIN_HOURS:-24}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    volumes:
+      - ./Data:/app/Data:ro              # données d'entraînement (lecture seule)
+      - ./Save_models:/app/Save_models   # le champion, remplacé si un challenger gagne
+      - mlflow-data:/app/mlflow          # expériences et registre MLflow
+    networks: [db-net, monitoring-net]
+    depends_on:
+      postgres: {condition: service_healthy}
+
+  # Interface MLflow : consulter les duels champion / challenger et le registre.
+  # Optionnelle (profil « outils ») car gourmande : le trainer écrit dans le registre
+  # sans elle. La lancer quand on veut consulter les expériences :
+  #   docker compose -f docker-compose.yml -f docker-compose.monitoring.yml --profile outils up -d mlflow
+  mlflow:
+    <<: [*logging, *hardening]
+    profiles: [outils]
+    image: ${DOCKERHUB_USER:-schaphath}/attrition-trainer:${VERSION}
+    container_name: attrition-mlflow
+    restart: unless-stopped
+    command: >
+      mlflow server --backend-store-uri sqlite:////app/mlflow/mlflow.db
+      --default-artifact-root file:///app/mlflow/artifacts
+      --host 0.0.0.0 --port 5000 --workers 1
+      --allowed-hosts "127.0.0.1:5010,localhost:5010,127.0.0.1:5000"
+    volumes:
+      - mlflow-data:/app/mlflow
+    ports: ["127.0.0.1:5010:5000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=10)"]
+      interval: 60s
+      timeout: 15s
+      retries: 5
+      start_period: 300s
+    networks: [monitoring-net]
+
+  grafana:
+    <<: [*logging]
+    image: grafana/grafana:13.3.1
+    container_name: attrition-grafana
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      <<: *monitoring-db
+      # Compte créé au tout premier démarrage seulement (volume grafana-data vide)
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD doit être défini dans .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_SECURITY_COOKIE_SAMESITE: strict
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+      GF_SERVER_ROOT_URL: http://127.0.0.1:3010
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/attrition-modele.json
+    volumes:
+      - ./Monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./Monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports: ["127.0.0.1:3010:3000"]
+    networks: [db-net, monitoring-net]
+    depends_on: [prometheus, evidently]
+
+volumes:
+  prometheus-data:
+  alertmanager-data:
+  grafana-data:
+  evidently-reports:
+  mlflow-data:
+
+networks:
+  monitoring-net:
+  mail-net:

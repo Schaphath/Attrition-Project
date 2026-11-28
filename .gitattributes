@@ -1,0 +1,9 @@
+# Fins de ligne Unix (LF) pour tous les fichiers texte du dépôt.
+# Indispensable pour les scripts exécutés dans des conteneurs Linux : un script .sh
+# avec des fins de ligne Windows (CRLF) échoue avec « bad interpreter ».
+* text=auto eol=lf
+
+# Fichiers binaires : jamais modifiés
+*.png binary
+*.joblib binary
+*.ipynb text eol=lf

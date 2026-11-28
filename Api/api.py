@@ -24,7 +24,6 @@ from pathlib import Path
 from typing import Annotated, Any
 
 import pandas as pd
-import pandera.pandas as pa
 import sklearn
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Request, Response, Security, status
@@ -45,7 +44,7 @@ from schemas import (
 import attrition
 from attrition import business
 from attrition.config import MODELS_DIR
-from attrition.schema import summarize_errors, validate_clients
+from attrition.schema import consistency_errors
 
 # ==========================================================================
 #  Configuration
@@ -219,21 +218,24 @@ ServiceDep = Annotated[ModelService, Depends(get_service)]
 
 
 def to_validated_frame(clients: list[Client], endpoint: str) -> pd.DataFrame:
-    """Contrôle de cohérence entre colonnes (Pandera), après le premier tri fait par Pydantic.
+    """Contrôle de cohérence entre colonnes, après le premier tri fait par Pydantic.
 
     Exemple refusé ici et pas avant : un client sans internet mais avec l'option
     « sécurité en ligne ». Chaque champ est valide pris seul ; c'est l'ensemble qui
     est impossible, et le modèle donnerait une réponse absurde.
+
+    Les règles sont celles du schéma partagé, appliquées directement : Pydantic ayant
+    déjà vérifié chaque champ, la validation Pandera complète (≈ 200 ms) serait superflue.
     """
     frame = pd.DataFrame([c.model_dump(exclude={"customer_id"}) for c in clients])
-    try:
-        return validate_clients(frame)
-    except pa.errors.SchemaErrors as error:
+    errors = consistency_errors(frame)
+    if errors:
         VALIDATION_ERRORS.labels(endpoint=endpoint).inc()
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail={"message": "Données incohérentes.", "erreurs": summarize_errors(error)},
-        ) from None
+            detail={"message": "Données incohérentes.", "erreurs": errors[:50]},
+        )
+    return frame
 
 
 def record(predictions: list[dict], endpoint: str, elapsed: float) -> None:

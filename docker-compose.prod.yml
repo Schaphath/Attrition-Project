@@ -1,0 +1,102 @@
+# =============================================================================
+#  Attrition : déploiement à partir des images publiées sur Docker Hub,
+#  sans le code source.
+#
+#  Fichiers nécessaires sur le serveur : ce fichier, le dossier Database/ et un .env.
+#    docker compose -f docker-compose.prod.yml up -d
+#  Avec le monitoring :
+#    docker compose -f docker-compose.prod.yml -f docker-compose.monitoring.yml up -d
+#
+#  Différences avec le compose de développement :
+#    - images tirées de Docker Hub (pull_policy: always), jamais construites ici ;
+#    - la base n'est joignable par aucun port de la machine (réseau interne) ;
+#    - la documentation interactive de l'API est coupée par défaut.
+# =============================================================================
+name: attrition
+
+x-logging: &logging
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+x-hardening: &hardening
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+  tmpfs: ["/tmp:size=256m"]
+
+services:
+  postgres:
+    <<: *logging
+    image: postgres:16-alpine
+    container_name: attrition-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:?DB_NAME doit être défini dans .env}
+      POSTGRES_USER: ${DB_USER:?DB_USER doit être défini dans .env}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD doit être défini dans .env}
+      MONITORING_DB_USER: ${MONITORING_DB_USER:-attrition_monitoring}
+      MONITORING_DB_PASSWORD: ${MONITORING_DB_PASSWORD:-}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./Database/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+      - ./Database/02_monitoring_user.sh:/docker-entrypoint-initdb.d/02_monitoring_user.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks: [db-net]
+
+  api:
+    <<: [*logging, *hardening]
+    image: ${DOCKERHUB_USER:-schaphath}/attrition-api:${VERSION:?VERSION doit être défini dans .env}
+    pull_policy: always
+    container_name: attrition-api
+    restart: unless-stopped
+    environment:
+      API_KEY: ${API_KEY:?API_KEY doit être défini dans .env}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      ENABLE_DOCS: ${ENABLE_DOCS:-false}
+      MODEL_SHA256: ${MODEL_SHA256:-}
+    ports:
+      - "127.0.0.1:8010:8000"
+    networks: [app-net]
+
+  interface:
+    <<: [*logging, *hardening]
+    image: ${DOCKERHUB_USER:-schaphath}/attrition-app:${VERSION}
+    pull_policy: always
+    container_name: attrition-app
+    restart: unless-stopped
+    environment:
+      API_URL: http://api:8000
+      API_KEY: ${API_KEY}
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-false}
+      APP_TIMEZONE: ${APP_TIMEZONE:-Europe/Paris}
+      SESSION_TIMEOUT_MINUTES: ${SESSION_TIMEOUT_MINUTES:-30}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    ports:
+      # Derrière un reverse proxy HTTPS, garder 127.0.0.1 ; sans proxy, publier "8511:8511"
+      - "127.0.0.1:8511:8511"
+    networks: [app-net, db-net]
+
+volumes:
+  pgdata:
+
+networks:
+  app-net:
+  db-net:
+    internal: true   # aucun accès vers l'extérieur ni depuis la machine hôte
