@@ -1,0 +1,292 @@
+# =============================================================================
+#  Pipeline CI/CD Attrition
+#    1. qualité   : lint, 137 tests (dont une vraie base PostgreSQL), configuration compose
+#    2. images    : construction, scan de sécurité Trivy, test de démarrage (5 images)
+#    3. publication sur Docker Hub (amd64 + arm64), seulement si tout est vert
+# =============================================================================
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*.*.*"]          # une version publiée : v2.0.0, v2.1.0…
+  pull_request:
+    branches: [main]          # tests et construction, sans publication
+  workflow_dispatch:
+
+# Droits minimum du jeton GitHub : lecture du code uniquement
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  # On n'interrompt une exécution en cours que pour les pull requests : sur main et
+  # sur les tags, couper une publication en plein milieu laisserait des images incohérentes.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PYTHON_VERSION: "3.12"
+  # Jeu de données public (IBM) utilisé si DVC n'est pas configuré, avec son empreinte :
+  # un fichier modifié en chemin ferait échouer la CI au lieu d'entraîner les tests sur de fausses données.
+  TELCO_URL: https://raw.githubusercontent.com/IBM/telco-customer-churn-on-icp4d/master/data/Telco-Customer-Churn.csv
+  TELCO_SHA256: 16320c9c1ec72448db59aa0a26a0b95401046bef5d02fd3aeb906448e3055e91
+
+jobs:
+  # ---------------------------------------------------------------------------
+  #  1) Qualité : lint, tests, configuration
+  # ---------------------------------------------------------------------------
+  quality:
+    name: Qualité et tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      # Base PostgreSQL de test : les tests de l'interface vérifient les vraies contraintes
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: attrition
+          POSTGRES_USER: attrition
+          POSTGRES_PASSWORD: ci-postgres-password
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U attrition" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: "5432"
+      DB_NAME: attrition
+      DB_USER: attrition
+      DB_PASSWORD: ci-postgres-password
+    steps:
+      - name: Récupération du code
+        uses: actions/checkout@v6
+
+      - name: Installation de Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: |
+            Api/requirements_api.txt
+            Model/requirements_train.txt
+            Interface/requirements_interface.txt
+            requirements_dev.txt
+
+      - name: Installation des dépendances
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r Api/requirements_api.txt -r Model/requirements_train.txt \
+            -r Interface/requirements_interface.txt -r requirements_dev.txt
+          python -m pip install --no-deps -e .
+
+      # Les données sont versionnées avec DVC. Si le stockage distant (DagsHub) est configuré
+      # dans les secrets du dépôt, on l'utilise ; sinon on télécharge le jeu public et on
+      # vérifie son empreinte avant de s'en servir.
+      - name: Récupération des données
+        env:
+          DAGSHUB_TOKEN: ${{ secrets.DAGSHUB_TOKEN }}
+        run: |
+          if [ -n "$DAGSHUB_TOKEN" ]; then
+            dvc remote modify origin --local access_key_id "$DAGSHUB_TOKEN"
+            dvc remote modify origin --local secret_access_key "$DAGSHUB_TOKEN"
+            dvc pull
+          else
+            mkdir -p Data/raw Data/process
+            curl -sSfL --max-time 60 -o Data/raw/Telco-Customer-Churn.csv "$TELCO_URL"
+            echo "$TELCO_SHA256  Data/raw/Telco-Customer-Churn.csv" | sha256sum --check
+            python -c "import pandas as pd; from attrition.config import RAW_DATA_PATH, CLEAN_DATA_PATH; \
+              from attrition.features import clean_raw_data; \
+              clean_raw_data(pd.read_csv(RAW_DATA_PATH)).to_csv(CLEAN_DATA_PATH, index=False)"
+          fi
+
+      - name: Schéma de la base de test
+        run: PGPASSWORD="$DB_PASSWORD" psql -h 127.0.0.1 -U attrition -d attrition -v ON_ERROR_STOP=1 -f Database/schema.sql
+
+      - name: Lint (ruff)
+        run: ruff check . --output-format github
+
+      - name: Tests et couverture
+        run: |
+          mkdir -p Tests_results
+          pytest -v --cov=attrition --cov=Api --cov=Interface --cov=Model --cov=Monitoring \
+            --cov-report=term --cov-report=xml:Tests_results/coverage.xml \
+            --junitxml=Tests_results/junit.xml | tee Tests_results/pytest.txt
+
+      - name: Résumé des tests
+        if: always()
+        run: |
+          {
+            echo "## Tests"
+            grep -E "passed|failed" Tests_results/pytest.txt | tail -1 || true
+            echo ""
+            echo "## Couverture"
+            echo '```'
+            grep -E "^TOTAL|^Name|^-" Tests_results/pytest.txt | tail -3 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Conservation du rapport de tests
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: tests
+          path: Tests_results/
+          retention-days: 14
+
+      # Les quatre combinaisons de fichiers compose, avec les valeurs de .env.example
+      - name: Validation des fichiers docker compose
+        run: |
+          sed 's/=change-me$/=ci-valeur-factice-0123456789abcdef/' .env.example > .env
+          docker compose -f docker-compose.yml config --quiet
+          docker compose -f docker-compose.prod.yml config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.monitoring.yml config --quiet
+          docker compose -f docker-compose.prod.yml -f docker-compose.monitoring.yml config --quiet
+          rm .env
+
+  # ---------------------------------------------------------------------------
+  #  2) Images : construction, scan de sécurité, test de démarrage
+  # ---------------------------------------------------------------------------
+  images:
+    name: Image ${{ matrix.name }}
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false          # une image en échec n'empêche pas de tester les autres
+      matrix:
+        include:
+          - {name: api, image: attrition-api, dockerfile: Api/Dockerfile}
+          - {name: interface, image: attrition-app, dockerfile: Interface/Dockerfile}
+          - {name: evidently, image: attrition-evidently, dockerfile: Monitoring/evidently/Dockerfile}
+          - {name: notifier, image: attrition-notifier, dockerfile: Monitoring/notifier/Dockerfile}
+          - {name: trainer, image: attrition-trainer, dockerfile: Model/Dockerfile}
+    env:
+      IMAGE_REF: ${{ matrix.image }}:ci-${{ github.sha }}
+    steps:
+      - name: Récupération du code
+        uses: actions/checkout@v6
+
+      - name: Installation de Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Construction de l'image (non publiée)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          tags: ${{ env.IMAGE_REF }}
+          build-args: VERSION=ci-${{ github.sha }}
+          load: true
+          push: false
+          pull: true            # dernière image de base, avec ses correctifs de sécurité
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+      # Scan en deux temps : rapport complet CRITICAL + HIGH (informatif), puis blocage sur
+      # toute faille CRITICAL qui a un correctif. Exceptions justifiées dans .trivyignore.
+      # Action épinglée sur un commit (v0.36.0) : un commit ne peut pas être modifié, un tag si.
+      - name: Scan Trivy (rapport CRITICAL / HIGH)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE_REF }}
+          format: table
+          exit-code: "0"
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+          trivyignores: .trivyignore
+
+      - name: Scan Trivy (bloquant sur CRITICAL)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_SKIP_DB_UPDATE: "true"
+        with:
+          image-ref: ${{ env.IMAGE_REF }}
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: CRITICAL
+          trivyignores: .trivyignore
+
+      # Le conteneur doit démarrer et devenir « healthy » avec les mêmes restrictions qu'en
+      # production : aucune capacité Linux, système de fichiers en lecture seule.
+      - name: Test de démarrage
+        env:
+          NAME: ${{ matrix.name }}
+        run: |
+          set -euo pipefail
+          case "$NAME" in
+            api)       ARGS=(-e API_KEY=ci-cle-de-test-suffisamment-longue) ;;
+            interface) ARGS=(-e API_KEY=ci-cle-de-test-suffisamment-longue -e DB_PASSWORD=ci) ;;
+            evidently) ARGS=(-e DB_NAME=ci -e DB_USER=ci -e DB_PASSWORD=ci -e DB_HOST=127.0.0.1) ;;
+            notifier)  ARGS=(-e NOTIFIER_TOKEN=ci -e DB_NAME=ci -e DB_USER=ci -e DB_PASSWORD=ci) ;;
+            trainer)   ARGS=(-e TRAINER_TOKEN=ci -e DB_NAME=ci -e DB_USER=ci -e DB_PASSWORD=ci) ;;
+          esac
+          docker run -d --name smoke --cap-drop ALL --security-opt no-new-privileges:true \
+            --read-only --tmpfs /tmp --health-interval 5s "${ARGS[@]}" "$IMAGE_REF"
+          for attempt in $(seq 1 60); do
+            status=$(docker inspect --format '{{.State.Health.Status}}' smoke)
+            echo "Tentative ${attempt}/60 : ${status}"
+            [ "$status" = "healthy" ] && exit 0
+            [ "$(docker inspect --format '{{.State.Running}}' smoke)" = "true" ] || break
+            sleep 5
+          done
+          echo "::error::Le conteneur ${NAME} n'est pas devenu healthy"
+          docker logs smoke
+          exit 1
+
+  # ---------------------------------------------------------------------------
+  #  3) Publication sur Docker Hub : seulement si tout est vert, sur main ou sur un tag
+  # ---------------------------------------------------------------------------
+  publish:
+    name: Publication ${{ matrix.name }}
+    needs: images
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: api, image: attrition-api, dockerfile: Api/Dockerfile}
+          - {name: interface, image: attrition-app, dockerfile: Interface/Dockerfile}
+          - {name: evidently, image: attrition-evidently, dockerfile: Monitoring/evidently/Dockerfile}
+          - {name: notifier, image: attrition-notifier, dockerfile: Monitoring/notifier/Dockerfile}
+          - {name: trainer, image: attrition-trainer, dockerfile: Model/Dockerfile}
+    steps:
+      - name: Récupération du code
+        uses: actions/checkout@v6
+
+      # Émulation ARM : images compatibles avec les Mac Apple Silicon et les serveurs ARM
+      - name: Installation de QEMU
+        uses: docker/setup-qemu-action@v4
+
+      - name: Installation de Buildx
+        uses: docker/setup-buildx-action@v4
+
+      # Tags : sha-xxxxxxx toujours, latest sur main, X.Y.Z sur un tag vX.Y.Z
+      - name: Métadonnées de l'image
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: docker.io/${{ secrets.DOCKERHUB_USERNAME }}/${{ matrix.image }}
+          tags: |
+            type=sha,prefix=sha-
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=semver,pattern={{version}}
+
+      - name: Connexion à Docker Hub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Construction et publication
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64,linux/arm64
+          build-args: VERSION=${{ steps.meta.outputs.version }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.name }}

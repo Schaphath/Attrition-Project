@@ -42,3 +42,6 @@ desktop.ini
 
 # --- Anciens champions archivés par le réentraînement (gardés en local) ---
 Save_models/archive/
+
+# --- Site de documentation construit en local ---
+site/

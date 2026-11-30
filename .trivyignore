@@ -1,0 +1,3 @@
+# Exceptions au scan de vulnérabilités Trivy.
+# Une CVE par ligne, TOUJOURS avec la raison et une date de revue. Exemple :
+# CVE-2026-00000  # non exploitable ici : <raison>. À revoir le 2027-01-01

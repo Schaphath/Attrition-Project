@@ -1,0 +1,37 @@
+# Contrôles lancés automatiquement avant chaque commit (installés par « python tasks.py setup »).
+# Un commit qui ne passe pas ces contrôles est refusé : on corrige, puis on recommence.
+# Lancer à la main sur tout le projet : pre-commit run --all-files
+# Les fichiers du modèle (Save_models/) ne sont jamais modifiés par un outil de mise en forme
+exclude: ^Save_models/
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: detect-private-key          # aucune clé privée dans le dépôt
+      - id: check-added-large-files     # pas de gros fichier ajouté par erreur
+        args: ["--maxkb=2500"]
+      - id: check-yaml
+        args: ["--allow-multiple-documents"]
+      - id: check-json
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: end-of-file-fixer
+        exclude: \.(ipynb|svg)$
+      - id: trailing-whitespace
+        exclude: \.(ipynb|md)$
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.5
+    hooks:
+      - id: ruff
+        args: ["--fix"]
+
+  # Le .env ne doit jamais être commité (déjà dans .gitignore : double sécurité)
+  - repo: local
+    hooks:
+      - id: pas-de-env
+        name: aucun fichier .env commité
+        entry: "Le fichier .env contient des secrets : il ne doit pas être commité."
+        language: fail
+        files: (^|/)\.env$
