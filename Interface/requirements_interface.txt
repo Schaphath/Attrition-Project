@@ -1,4 +1,4 @@
-# Dépendances de l'interface Shiny for Python, versions figées pour un build reproductible.
+# Dépendances de l'interface Shiny for Python
 # L'interface n'a pas besoin de scikit-learn ni du modèle : elle passe par l'API.
 shiny==1.5.0
 uvicorn==0.33.0

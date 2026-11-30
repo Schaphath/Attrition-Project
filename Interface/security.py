@@ -23,7 +23,7 @@ CONTENT_SECURITY_POLICY = "; ".join([
     "frame-ancestors 'none'",
     "form-action 'self'",
     "base-uri 'self'",
-    "object-src 'none'",
+    "object-src 'none'"
 ])
 
 SECURITY_HEADERS = [
@@ -31,8 +31,8 @@ SECURITY_HEADERS = [
     (b"x-frame-options", b"DENY"),
     (b"x-content-type-options", b"nosniff"),
     (b"referrer-policy", b"no-referrer"),
-    (b"permissions-policy", b"camera=(), microphone=(), geolocation=()"),
-]
+    (b"permissions-policy", b"camera=(), microphone=(), geolocation=()")
+    ]
 
 
 class SecurityHeadersMiddleware:

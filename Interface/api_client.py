@@ -13,7 +13,6 @@ from settings import Settings
 # Même limite que l'API : les fichiers plus grands sont envoyés en plusieurs morceaux
 API_BATCH_SIZE = 1000
 
-
 class ApiError(Exception):
     """Erreur à afficher telle quelle au conseiller (message en français, sans détail technique)."""
 
@@ -21,15 +20,13 @@ class ApiError(Exception):
         super().__init__(message)
         self.details = details or []
 
-
 class ApiClient:
     def __init__(self, settings: Settings):
         self._client = httpx.Client(
             base_url=settings.api_url,
             headers={"X-API-Key": settings.api_key},
             # Délai court pour une requête simple, plus long pour un lot de 1 000 clients
-            timeout=httpx.Timeout(30.0, connect=5.0),
-        )
+            timeout=httpx.Timeout(30.0, connect=5.0))
 
     def close(self) -> None:
         self._client.close()

@@ -39,30 +39,27 @@ COLUMN_MAP = {
     "PaperlessBilling": "paperless_billing",
     "PaymentMethod": "payment_method",
     "MonthlyCharges": "monthly_charges",
-    "TotalCharges": "total_charges",
-}
+    "TotalCharges": "total_charges"
+    }
 
 OUTCOMES = ("inconnu", "parti", "resté")
 MAX_HISTORY_ROWS = 500
 
-
 class DatabaseUnavailable(Exception):
     """La base ne répond pas : l'interface affiche un message au lieu de planter."""
-
 
 class Database:
     def __init__(self, settings: Settings):
         self.pool = ConnectionPool(
             conninfo=settings.db_conninfo,
-            # connect_timeout : une adresse qui ne répond pas est abandonnée au bout de 5 s
+            # connect_timeout : une adresse qui ne répond pas est abandonnée au bout de 5s
             # au lieu de bloquer indéfiniment la connexion
             kwargs={"password": settings.db_password, "autocommit": False, "connect_timeout": 5},
             min_size=1,
             max_size=10,
             # Une base injoignable doit produire une erreur rapide, pas une page figée
             timeout=10,
-            open=True,
-        )
+            open=True)
 
     def close(self) -> None:
         self.pool.close()
@@ -70,7 +67,6 @@ class Database:
     @contextmanager
     def _connection(self) -> Iterator[psycopg.Connection]:
         """Connexion issue du pool. Toute panne de la base devient une DatabaseUnavailable.
-
         Les erreurs liées aux données (contrainte CHECK violée, par exemple) ne sont pas
         concernées : elles signalent un vrai problème et remontent telles quelles.
         """
@@ -80,16 +76,13 @@ class Database:
         except (PoolTimeout, psycopg.OperationalError) as error:
             raise DatabaseUnavailable("La base de données est injoignable.") from error
 
-    # ------------------------------------------------------------------
     #  Conseillers
-    # ------------------------------------------------------------------
     def get_user(self, username: str) -> dict | None:
         with self._connection() as conn, conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 "SELECT id, username, password_hash, full_name, failed_attempts, locked_until "
                 "FROM users WHERE username = %s",
-                (username,),
-            )
+                (username,))
             return cur.fetchone()
 
     def create_user(self, username: str, password_hash: str, full_name: str | None) -> bool:
@@ -98,13 +91,11 @@ class Database:
             cur.execute(
                 "INSERT INTO users (username, password_hash, full_name) VALUES (%s, %s, %s) "
                 "ON CONFLICT (username) DO NOTHING",
-                (username, password_hash, full_name),
-            )
+                (username, password_hash, full_name))
             return cur.rowcount == 1
 
     def record_failed_login(self, user_id: int, max_attempts: int, lock_minutes: int) -> None:
         """Compte un échec ; au bout de `max_attempts`, le compte est bloqué quelques minutes.
-
         Le calcul se fait dans une seule requête SQL : deux tentatives simultanées ne
         peuvent pas « perdre » un échec (pas de lecture puis écriture séparées).
         """
@@ -119,23 +110,20 @@ class Database:
                     END
                 WHERE id = %s
                 """,
-                (max_attempts, lock_minutes, user_id),
-            )
+                (max_attempts, lock_minutes, user_id)
+                )
 
     def record_successful_login(self, user_id: int) -> None:
         with self._connection() as conn, conn.cursor() as cur:
             cur.execute(
                 "UPDATE users SET failed_attempts = 0, locked_until = NULL, last_login_at = now() WHERE id = %s",
-                (user_id,),
-            )
+                (user_id,)
+                )
 
-    # ------------------------------------------------------------------
     #  Prédictions
-    # ------------------------------------------------------------------
     def save_predictions(self, user_id: int, clients: pd.DataFrame, predictions: list[dict],
                          model_version: str, threshold: float, source: str) -> str | None:
         """Enregistre une ou plusieurs prédictions en une seule transaction.
-
         Soit tout est enregistré, soit rien : un fichier de 1 000 clients ne peut
         pas être enregistré à moitié. Renvoie l'identifiant du lot (ou None pour
         une prédiction unitaire).
@@ -149,7 +137,8 @@ class Database:
             + ", churn_probability, will_churn, risk_level, decision_threshold, model_version) VALUES ("
             + ", ".join(["%s"] * (4 + len(db_columns) + 5))
             + ")"
-        )
+            )
+
         rows = []
         for (_, client), pred in zip(clients.iterrows(), predictions, strict=True):
             customer_id = client.get("customer_id")
@@ -163,8 +152,7 @@ class Database:
                 pred["will_churn"],
                 pred["risk_level"],
                 threshold,
-                model_version,
-            ))
+                model_version))
         with self._connection() as conn, conn.cursor() as cur:
             cur.executemany(sql, rows)
         return batch_id
@@ -210,19 +198,16 @@ class Database:
                 cur.execute(
                     "UPDATE predictions SET outcome = 'inconnu', outcome_by = NULL, outcome_at = NULL "
                     "WHERE user_id = %s AND id = ANY(%s)",
-                    (user_id, ids),
-                )
+                    (user_id, ids))
             else:
                 cur.execute(
                     "UPDATE predictions SET outcome = %s, outcome_by = %s, outcome_at = now() "
                     "WHERE user_id = %s AND id = ANY(%s)",
-                    (outcome, user_id, user_id, ids),
-                )
+                    (outcome, user_id, user_id, ids))
             return cur.rowcount
 
     def get_portfolio(self, user_id: int) -> pd.DataFrame:
         """Clients actuels du conseiller pour le simulateur de campagne.
-
         Pour chaque client, on garde la prédiction la plus récente (un client scoré
         plusieurs fois ne doit compter qu'une fois), et seulement ceux dont on ne
         connaît pas encore l'issue. Les prédictions sans identifiant client sont
@@ -238,6 +223,7 @@ class Database:
         with self._connection() as conn, conn.cursor(row_factory=dict_row) as cur:
             cur.execute(sql, (user_id,))
             df = pd.DataFrame(cur.fetchall())
+
         if not df.empty:
             df["monthly_charges"] = df["monthly_charges"].astype(float)
         return df
@@ -245,11 +231,11 @@ class Database:
     def get_feedback_stats(self, user_id: int) -> dict:
         """Performance réelle du modèle sur les clients dont le conseiller a saisi l'issue."""
         sql = """
-            SELECT count(*)                                              AS total,
-                   count(*) FILTER (WHERE outcome <> 'inconnu')          AS avec_retour,
-                   count(*) FILTER (WHERE outcome = 'parti')             AS partis,
-                   count(*) FILTER (WHERE outcome = 'parti' AND will_churn)     AS partis_reperes,
-                   count(*) FILTER (WHERE outcome <> 'inconnu' AND will_churn)  AS alertes_avec_retour
+            SELECT count(*) AS total,
+                   count(*) FILTER (WHERE outcome <> 'inconnu') AS avec_retour,
+                   count(*) FILTER (WHERE outcome = 'parti') AS partis,
+                   count(*) FILTER (WHERE outcome = 'parti' AND will_churn) AS partis_reperes,
+                   count(*) FILTER (WHERE outcome <> 'inconnu' AND will_churn) AS alertes_avec_retour
             FROM predictions WHERE user_id = %s
         """
         with self._connection() as conn, conn.cursor(row_factory=dict_row) as cur:
@@ -257,10 +243,9 @@ class Database:
             stats = cur.fetchone()
         stats["recall_reel"] = stats["partis_reperes"] / stats["partis"] if stats["partis"] else None
         stats["precision_reelle"] = (
-            stats["partis_reperes"] / stats["alertes_avec_retour"] if stats["alertes_avec_retour"] else None
-        )
-        return stats
+            stats["partis_reperes"] / stats["alertes_avec_retour"] if stats["alertes_avec_retour"] else None)
 
+        return stats
 
 def _to_python(value):
     """Convertit les types numpy (int64, float64…) en types Python natifs, que psycopg sait envoyer."""

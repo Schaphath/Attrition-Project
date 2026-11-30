@@ -1,5 +1,4 @@
 """Libellés français affichés au conseiller.
-
 Le modèle et la base gardent les valeurs d'origine (« Month-to-month », « Fiber optic »…).
 Seul l'affichage est traduit : on peut ainsi changer un libellé sans rien casser.
 """
@@ -25,8 +24,8 @@ CHOICES: dict[str, dict] = {
         "Electronic check": "Chèque électronique",
         "Mailed check": "Chèque papier",
         "Bank transfer (automatic)": "Prélèvement bancaire (auto.)",
-        "Credit card (automatic)": "Carte bancaire (auto.)",
-    },
+        "Credit card (automatic)": "Carte bancaire (auto.)"
+    }
 }
 
 FIELD_LABELS = {
@@ -48,12 +47,10 @@ FIELD_LABELS = {
     "PaperlessBilling": "Facture en ligne",
     "PaymentMethod": "Mode de paiement",
     "MonthlyCharges": "Facture mensuelle (€)",
-    "TotalCharges": "Total déjà facturé (€)",
-}
+    "TotalCharges": "Total déjà facturé (€)"}
 
 RISK_LABELS = {"faible": "Faible", "modéré": "Modéré", "élevé": "Élevé"}
 OUTCOME_LABELS = {"inconnu": "À confirmer", "parti": "Parti", "resté": "Resté"}
-
 
 def translate(column: str, value) -> str:
     """Valeur affichable d'un champ (renvoie la valeur d'origine si aucune traduction)."""

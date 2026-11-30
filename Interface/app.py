@@ -5,7 +5,6 @@ Pages :
     2. Fichier clients    : import d'un CSV, score de chaque client, bilan de campagne, export
     3. Historique         : prédictions passées, filtres, saisie du retour terrain (parti / resté)
     4. Simulateur         : rentabilité d'une campagne de rétention selon ses hypothèses
-    5. Comprendre le modèle : performances, variables importantes, équité
 
 Lancer en local (avec la base et l'API démarrées, voir le README) :
     uvicorn app:app --app-dir Interface --port 8501
@@ -37,7 +36,6 @@ from attrition.schema import INTERNET_OPTIONS, MODEL_INPUT_COLUMNS, NUMERIC_BOUN
 WWW_DIR = Path(__file__).resolve().parent / "www"
 BLUE, ORANGE, GREEN, RED, GREY = "#2563EB", "#F97316", "#16A34A", "#DC2626", "#94A3B8"
 RISK_COLORS = {"faible": GREEN, "modéré": ORANGE, "élevé": RED}
-GROUP_LABELS = {"Female": "Femmes", "Male": "Hommes", "0": "Non seniors", "1": "Seniors"}
 
 DB_DOWN_MESSAGE = "La base de données est momentanément injoignable. Réessayez dans un instant."
 
@@ -263,7 +261,6 @@ def main_screen(user: User):
                     ui.output_ui("simulation"),
                 ),
             ),
-            ui.nav_panel("Comprendre le modèle", ui.output_ui("model_page")),
             id="main_nav",
         ),
         ui.output_ui("footer"),
@@ -275,12 +272,16 @@ app_ui = ui.page_fluid(
         ui.tags.title("Attrition · Rétention client"),
         ui.tags.link(rel="icon", href="logo.svg"),
         ui.tags.link(rel="stylesheet", href="style.css"),
-        # Entrée dans le champ mot de passe = clic sur « Se connecter »
+        # Entrée dans le champ mot de passe = clic sur « Se connecter ».
+        # Shiny n'envoie un champ texte au serveur qu'environ 250 ms après la dernière frappe :
+        # on transmet donc d'abord les deux champs, sinon le serveur recevrait un mot de passe incomplet.
         ui.tags.script(
             "document.addEventListener('keydown', function (e) {"
-            "  if (e.key === 'Enter' && e.target && e.target.id === 'login_password') {"
-            "    var b = document.getElementById('login_btn'); if (b) { b.click(); }"
-            "  }"
+            "  if (e.key !== 'Enter' || !e.target || e.target.id !== 'login_password' || !window.Shiny) return;"
+            "  var user = document.getElementById('login_username');"
+            "  Shiny.setInputValue('login_username', user ? user.value : '');"
+            "  Shiny.setInputValue('login_password', e.target.value);"
+            "  setTimeout(function () { var b = document.getElementById('login_btn'); if (b) { b.click(); } }, 50);"
             "});"
         ),
     ),
@@ -754,81 +755,6 @@ def server(input: Inputs, output: Outputs, session: Session):
         ax.set_ylabel("Gain net attendu (€)")
         ax.legend(loc="upper right")
         ax.grid(alpha=0.3, linestyle="--")
-        for spine in ("top", "right"):
-            ax.spines[spine].set_visible(False)
-        fig.tight_layout()
-        return fig
-
-    # ------------------------------------------------------------------
-    #  Page 5 : comprendre le modèle
-    # ------------------------------------------------------------------
-    @reactive.calc
-    def card() -> dict | None:
-        current_user()  # recharge à chaque connexion
-        try:
-            return api.model_card()
-        except ApiError:
-            return None
-
-    @render.ui
-    def model_page():
-        c = card()
-        if c is None:
-            return ui.p("La fiche du modèle est indisponible pour le moment.", class_="text-danger")
-        m, b = c["test_metrics"], c["business_metrics"]
-        trained = c.get("trained_at", "")[:10]
-        fairness_rows = []
-        for attribute, label in (("gender", "Genre"), ("SeniorCitizen", "Senior")):
-            for group, g in c["fairness"][attribute]["groupes"].items():
-                group_label = GROUP_LABELS.get(group, group)
-                fairness_rows.append(ui.tags.tr(
-                    ui.tags.td(label), ui.tags.td(group_label), ui.tags.td(str(g["n"])),
-                    ui.tags.td(f"{g['taux_depart_reel']:.0%}"), ui.tags.td(f"{g['taux_contact']:.0%}"),
-                    ui.tags.td(f"{g['recall']:.0%}"), ui.tags.td(f"{g['precision']:.0%}"),
-                ))
-        return ui.div(
-            ui.p(f"Modèle {c['model']} entraîné le {trained} sur {c['n_train']} clients, évalué sur "
-                 f"{c['n_test']} clients jamais vus pendant l'entraînement. Seuil de décision : "
-                 f"{c['decision_threshold']:.0%}.", class_="lead"),
-            tiles("180px",
-                ui.value_box("AUC-ROC", f"{m['roc_auc']:.3f}", "capacité à classer un partant avant un fidèle"),
-                ui.value_box("Recall", f"{m['recall']:.0%}", "part des partants repérés"),
-                ui.value_box("Précision", f"{m['precision']:.0%}", "part des alertes justifiées"),
-                ui.value_box("Lift top 10 %", f"×{m['lift_top10']:.1f}", "vs un appel au hasard"),
-                ui.value_box("Gain sur le test", euros(b["gain_campagne_modele"]),
-                             f"contre {euros(b['gain_contacter_tout_le_monde'])} en contactant tout le monde"),
-            ),
-            ui.layout_columns(
-                ui.card(ui.card_header("Variables les plus influentes (SHAP)"),
-                        ui.output_plot("shap_plot", height="420px")),
-                ui.card(
-                    ui.card_header("Contrôle d'équité"),
-                    ui.p("Le genre n'est pas utilisé par le modèle. On vérifie qu'il ne traite pas un groupe "
-                         "moins bien qu'un autre.", class_="small text-muted"),
-                    ui.tags.table(
-                        ui.tags.thead(ui.tags.tr(*[ui.tags.th(h) for h in
-                                                   ("", "Groupe", "Clients", "Départs réels", "Contactés",
-                                                    "Recall", "Précision")])),
-                        ui.tags.tbody(*fairness_rows),
-                        class_="table table-sm",
-                    ),
-                    ui.p("Les seniors sont plus souvent contactés parce qu'ils partent réellement plus "
-                         "(environ 44 % contre 23 %), pas à cause de leur âge en tant que tel.",
-                         class_="small text-muted"),
-                ),
-                col_widths=[6, 6],
-            ),
-        )
-
-    @render.plot(alt="Importance moyenne des variables selon SHAP")
-    def shap_plot():
-        c = card()
-        if c is None:
-            return None
-        top = pd.DataFrame(c["shap_top_features"]).head(12).iloc[::-1]
-        fig, ax = plt.subplots(figsize=(7, 5))
-        ax.barh(top["variable"], top["importance"], color=BLUE)
-        ax.set_xlabel("Impact moyen sur le score (|SHAP|)")
         for spine in ("top", "right"):
             ax.spines[spine].set_visible(False)
         fig.tight_layout()

@@ -11,6 +11,7 @@ Un fichier venu de l'extérieur est traité comme potentiellement faux ou piég�
 dans Excel, un fichier piégé pourrait sinon exécuter une formule (« injection CSV »).
 """
 
+# Packages
 import io
 
 import pandas as pd
@@ -23,12 +24,10 @@ MAX_ROWS = 10_000
 OPTIONAL_COLUMNS = ["customer_id"]
 CUSTOMER_ID_PATTERN = r"^[A-Za-z0-9_-]{1,50}$"
 
-
 class CsvError(Exception):
     def __init__(self, message: str, details: list[dict] | None = None):
         super().__init__(message)
         self.details = details or []
-
 
 def read_clients_csv(content: bytes) -> pd.DataFrame:
     """Lit et valide un fichier de clients. Lève CsvError avec un message clair en cas de problème."""
@@ -97,7 +96,6 @@ def read_clients_csv(content: bytes) -> pd.DataFrame:
         validated["customer_id"] = validated["customer_id"].replace("", None)
     return validated.reset_index(drop=True)
 
-
 def _decode(content: bytes) -> str:
     # utf-8-sig retire le « BOM » qu'Excel ajoute au début des fichiers UTF-8
     for encoding in ("utf-8-sig", "cp1252"):
@@ -106,7 +104,6 @@ def _decode(content: bytes) -> str:
         except UnicodeDecodeError:
             continue
     raise CsvError("Encodage du fichier non reconnu (UTF-8 attendu).")
-
 
 def neutralize_formulas(df: pd.DataFrame) -> pd.DataFrame:
     """Préfixe d'une apostrophe les textes qui commencent par = + - @ (protection Excel)."""
@@ -117,11 +114,9 @@ def neutralize_formulas(df: pd.DataFrame) -> pd.DataFrame:
         )
     return safe
 
-
 def to_csv_bytes(df: pd.DataFrame) -> bytes:
     """Export compatible Excel français : séparateur « ; », virgule décimale, UTF-8 avec BOM."""
     return neutralize_formulas(df).to_csv(index=False, sep=";", decimal=",").encode("utf-8-sig")
-
 
 def template_csv() -> bytes:
     """Modèle de fichier à remplir, avec deux clients d'exemple."""

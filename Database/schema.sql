@@ -7,11 +7,11 @@
 --  Si une règle change là-bas, elle doit changer ici aussi (un test le vérifie).
 -- =====================================================================
 
--- ---------------------------------------------------------------------
+-- ----------------------
 --  1. Les conseillers
--- ---------------------------------------------------------------------
+-- ----------------------
 CREATE TABLE IF NOT EXISTS users (
-    id               BIGSERIAL PRIMARY KEY,
+    id BIGSERIAL PRIMARY KEY,
     -- En minuscules uniquement : « Martin » et « martin » ne peuvent pas coexister
     username         VARCHAR(30)  NOT NULL
         CONSTRAINT uq_users_username UNIQUE
@@ -28,9 +28,9 @@ CREATE TABLE IF NOT EXISTS users (
     locked_until     TIMESTAMPTZ
 );
 
--- ---------------------------------------------------------------------
+-- ----------------------
 --  2. Les prédictions
--- ---------------------------------------------------------------------
+-- ----------------------
 CREATE TABLE IF NOT EXISTS predictions (
     id                 BIGSERIAL PRIMARY KEY,
 
@@ -91,9 +91,9 @@ CREATE TABLE IF NOT EXISTS predictions (
     created_at         TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
--- ---------------------------------------------------------------------
+-- -------------
 --  3. Index
--- ---------------------------------------------------------------------
+-- -------------
 -- Historique d'un conseiller trié par date : la requête principale de l'interface
 CREATE INDEX IF NOT EXISTS idx_predictions_user_date ON predictions (user_id, created_at DESC);
 

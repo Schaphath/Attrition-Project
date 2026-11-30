@@ -1,5 +1,4 @@
 """Configuration de l'interface, lue une seule fois depuis l'environnement.
-
 En local, les valeurs viennent du fichier .env à la racine du projet. Dans Docker,
 elles viennent de docker compose (le .env n'est jamais copié dans l'image).
 Aucune valeur secrète n'a de valeur par défaut : s'il en manque une, l'interface
@@ -14,7 +13,6 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env", override=False)
-
 
 @dataclass(frozen=True)
 class Settings:
@@ -34,13 +32,11 @@ class Settings:
         # Les paramètres sont passés séparément à psycopg (pas de chaîne construite à la main)
         return f"host={self.db_host} port={self.db_port} dbname={self.db_name} user={self.db_user}"
 
-
 def _required(name: str) -> str:
     value = os.getenv(name)
     if not value or value.lower().startswith("change-me"):
         raise RuntimeError(f"La variable {name} n'est pas définie (voir .env.example).")
     return value
-
 
 @lru_cache
 def get_settings() -> Settings:
@@ -55,5 +51,4 @@ def get_settings() -> Settings:
         api_key=_required("API_KEY"),
         allow_registration=os.getenv("ALLOW_REGISTRATION", "false").lower() == "true",
         timezone=os.getenv("APP_TIMEZONE", "Europe/Paris"),
-        session_timeout_minutes=int(os.getenv("SESSION_TIMEOUT_MINUTES", "30")),
-    )
+        session_timeout_minutes=int(os.getenv("SESSION_TIMEOUT_MINUTES", "30")))

@@ -18,6 +18,7 @@ from db import Database
 
 USERNAME_PATTERN = re.compile(r"^[a-z0-9_.-]{3,30}$")
 MIN_PASSWORD_LENGTH = 12
+
 # bcrypt ne prend en compte que les 72 premiers octets : au-delà, on refuse
 # plutôt que de laisser croire qu'un mot de passe plus long est plus sûr.
 MAX_PASSWORD_BYTES = 72
@@ -26,7 +27,6 @@ LOCK_MINUTES = 15
 BCRYPT_ROUNDS = 12
 
 GENERIC_LOGIN_ERROR = "Identifiant ou mot de passe incorrect."
-
 
 @dataclass(frozen=True)
 class User:
@@ -38,18 +38,17 @@ class User:
     def display_name(self) -> str:
         return self.full_name or self.username
 
-
 def hash_password(password: str) -> str:
-    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt(rounds=BCRYPT_ROUNDS)).decode("utf-8")
-
+    return bcrypt.hashpw(password.encode("utf-8"),
+                         bcrypt.gensalt(rounds=BCRYPT_ROUNDS)).decode("utf-8")
 
 def verify_password(password: str, password_hash: str) -> bool:
     try:
-        return bcrypt.checkpw(password.encode("utf-8"), password_hash.encode("utf-8"))
+        return bcrypt.checkpw(password.encode("utf-8"),
+                              password_hash.encode("utf-8"))
     except ValueError:
         # Empreinte mal formée en base : on refuse sans planter
         return False
-
 
 @lru_cache
 def _dummy_hash() -> str:
@@ -61,10 +60,8 @@ def _dummy_hash() -> str:
     """
     return hash_password("mot-de-passe-factice-jamais-utilise")
 
-
 def normalize_username(username: str) -> str:
     return username.strip().lower()
-
 
 def password_problem(password: str, username: str) -> str | None:
     """Renvoie la raison pour laquelle un mot de passe est refusé, ou None s'il convient."""
@@ -78,12 +75,11 @@ def password_problem(password: str, username: str) -> str | None:
         any(c.islower() for c in password),
         any(c.isupper() for c in password),
         any(c.isdigit() for c in password),
-        any(not c.isalnum() for c in password),
-    ])
+        any(not c.isalnum() for c in password)])
+
     if kinds < 3:
         return "Mélangez au moins trois types de caractères : minuscules, majuscules, chiffres, symboles."
     return None
-
 
 def login(db: Database, username: str, password: str) -> tuple[User | None, str]:
     """Tente une connexion. Renvoie (utilisateur, message) ; utilisateur vaut None en cas d'échec."""
@@ -111,7 +107,6 @@ def login(db: Database, username: str, password: str) -> tuple[User | None, str]
     db.record_successful_login(row["id"])
     return User(id=row["id"], username=row["username"], full_name=row["full_name"]), "Connexion réussie."
 
-
 def register(db: Database, username: str, password: str, confirmation: str, full_name: str) -> tuple[bool, str]:
     username = normalize_username(username)
     if not USERNAME_PATTERN.fullmatch(username):
@@ -125,7 +120,6 @@ def register(db: Database, username: str, password: str, confirmation: str, full
     if not db.create_user(username, hash_password(password), full_name):
         return False, "Cet identifiant est déjà utilisé."
     return True, "Compte créé. Vous pouvez vous connecter."
-
 
 def _dummy_check(password: str) -> None:
     verify_password(password[:MAX_PASSWORD_BYTES], _dummy_hash())
