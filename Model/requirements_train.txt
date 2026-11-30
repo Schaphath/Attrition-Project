@@ -4,7 +4,7 @@
 scikit-learn==1.8.0
 xgboost==3.4.1
 lightgbm==4.6.0
-optuna==4.6.0
+optuna==5.1.0
 shap==0.50.0
 pandas==2.2.3
 numpy==2.4.6
