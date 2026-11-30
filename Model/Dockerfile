@@ -3,7 +3,7 @@
 # Construction (depuis la racine du projet) :
 #   docker build -f Model/Dockerfile -t attrition-trainer .
 
-FROM python:3.12.12-slim-bookworm AS builder
+FROM python:3.12.16-slim-bookworm AS builder
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
@@ -15,7 +15,7 @@ RUN python -m venv "$VIRTUAL_ENV" && pip install --upgrade pip
 COPY Model/requirements_train.txt /tmp/requirements_train.txt
 RUN pip install -r /tmp/requirements_train.txt "psycopg[binary]==3.2.12"
 
-FROM python:3.12.12-slim-bookworm AS runtime
+FROM python:3.12.16-slim-bookworm AS runtime
 
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="attrition-trainer" \
