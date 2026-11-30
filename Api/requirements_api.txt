@@ -1,17 +1,17 @@
 # Dépendances de l'API, versions figées pour un build reproductible.
 # scikit-learn, xgboost et lightgbm doivent être IDENTIQUES à ceux de l'entraînement
 # (Model/requirements_train.txt) : le modèle sauvegardé ne se recharge correctement qu'avec eux.
-fastapi==0.163.1
+fastapi==0.165.0
 starlette==1.10.0
-uvicorn==0.33.0
-prometheus-client==0.23.1
+uvicorn==0.54.0
+prometheus-client==0.26.0
 prometheus-fastapi-instrumentator==8.1.0
 python-dotenv==1.2.4
-pandas==2.2.3
-numpy==2.4.6
+pandas==2.3.3
+numpy==2.5.5
 scikit-learn==1.8.0
 xgboost==3.4.1
-lightgbm==4.6.0
+lightgbm==4.7.0
 joblib==1.6.0
-pandera==0.27.0
-shap==0.50.0
+pandera==0.36.0
+shap==0.54.1
