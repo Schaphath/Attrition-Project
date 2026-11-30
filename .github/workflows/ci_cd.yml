@@ -58,10 +58,10 @@ jobs:
       DB_PASSWORD: ci-postgres-password
     steps:
       - name: Récupération du code
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Installation de Python
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@v7
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
@@ -126,7 +126,7 @@ jobs:
 
       - name: Conservation du rapport de tests
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: tests
           path: Tests_results/
@@ -163,7 +163,7 @@ jobs:
       IMAGE_REF: ${{ matrix.image }}:ci-${{ github.sha }}
     steps:
       - name: Récupération du code
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Installation de Buildx
         uses: docker/setup-buildx-action@v4
@@ -253,7 +253,7 @@ jobs:
           - {name: trainer, image: attrition-trainer, dockerfile: Model/Dockerfile}
     steps:
       - name: Récupération du code
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       # Émulation ARM : images compatibles avec les Mac Apple Silicon et les serveurs ARM
       - name: Installation de QEMU
