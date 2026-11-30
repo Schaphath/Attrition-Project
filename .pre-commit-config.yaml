@@ -1,8 +1,8 @@
 # Contrôles lancés automatiquement avant chaque commit (installés par « python tasks.py setup »).
 # Un commit qui ne passe pas ces contrôles est refusé : on corrige, puis on recommence.
 # Lancer à la main sur tout le projet : pre-commit run --all-files
-# Les fichiers du modèle (Save_models/) ne sont jamais modifiés par un outil de mise en forme
-exclude: ^Save_models/
+# Fichiers binaires (modèle, présentation) : jamais analysés ni modifiés par ces contrôles de texte
+exclude: ^(Save_models|Presentation)/
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks

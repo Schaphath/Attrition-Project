@@ -45,3 +45,7 @@ Save_models/archive/
 
 # --- Site de documentation construit en local ---
 site/
+
+# --- Fichiers de verrouillage de LibreOffice / Office (document ouvert) ---
+.~lock.*
+~$*
