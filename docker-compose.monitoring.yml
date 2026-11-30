@@ -59,7 +59,7 @@ services:
 
   alertmanager:
     <<: [*logging, *hardening]
-    image: prom/alertmanager:v0.29.0
+    image: prom/alertmanager:v0.35.1
     container_name: attrition-alertmanager
     restart: unless-stopped
     command:
