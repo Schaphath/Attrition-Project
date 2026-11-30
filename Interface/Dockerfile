@@ -1,9 +1,8 @@
 # syntax=docker/dockerfile:1.7
-# Image de l'interface des conseillers (Shiny for Python).
+# Image de l'interface des conseillers.
 # Elle ne contient pas le modèle : elle passe toujours par l'API.
-#
 # Construction (depuis la racine du projet) :
-#   docker build -f Interface/Dockerfile -t attrition-app .
+# docker build -f Interface/Dockerfile -t attrition-app .
 
 FROM python:3.12.12-slim-bookworm AS builder
 
@@ -17,7 +16,6 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 RUN python -m venv "$VIRTUAL_ENV" && pip install --upgrade pip
 COPY Interface/requirements_interface.txt /tmp/requirements_interface.txt
 RUN pip install -r /tmp/requirements_interface.txt
-
 
 FROM python:3.12.12-slim-bookworm AS runtime
 

@@ -38,5 +38,6 @@ Tests/
 Demo/
 Load/
 docs/
+Presentation/
 *.md
 docker-compose*.yml

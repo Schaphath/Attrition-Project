@@ -15,7 +15,6 @@ RUN python -m venv "$VIRTUAL_ENV" && pip install --upgrade pip
 COPY Model/requirements_train.txt /tmp/requirements_train.txt
 RUN pip install -r /tmp/requirements_train.txt "psycopg[binary]==3.2.12"
 
-
 FROM python:3.12.12-slim-bookworm AS runtime
 
 ARG VERSION=dev

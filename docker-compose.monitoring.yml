@@ -10,7 +10,6 @@
 #    Prometheus    http://127.0.0.1:9091
 #    Alertmanager  http://127.0.0.1:9094
 #    Evidently     http://127.0.0.1:8086   rapports de dérive
-#    MLflow        http://127.0.0.1:5010   expériences et registre des modèles
 #    Mailpit       http://127.0.0.1:8026   boîte mail de test : tous les emails y arrivent
 #                                          tant que SMTP_HOST vaut « mailpit »
 # =============================================================================
@@ -23,6 +22,9 @@ x-logging: &logging
       max-file: "3"
 
 x-hardening: &hardening
+  # init : un mini-processus (tini) relaie les signaux d'arrêt et nettoie les processus terminés.
+  # Sans lui, un conteneur peut rester bloqué à l'arrêt avec des processus « zombies ».
+  init: true
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
   read_only: true
@@ -80,7 +82,6 @@ services:
     container_name: attrition-notifier
     restart: unless-stopped
     environment:
-      <<: *monitoring-db
       SMTP_HOST: ${SMTP_HOST:-mailpit}
       SMTP_PORT: ${SMTP_PORT:-1025}
       SMTP_SECURITY: ${SMTP_SECURITY:-none}
@@ -88,16 +89,12 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-attrition@example.com}
       ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-equipe-data@example.com}
-      REPORT_EMAIL_TO: ${REPORT_EMAIL_TO:-}
       NOTIFIER_TOKEN: ${NOTIFIER_TOKEN:?NOTIFIER_TOKEN doit être défini dans .env}
       TRAINER_TOKEN: ${TRAINER_TOKEN:?TRAINER_TOKEN doit être défini dans .env}
       AUTO_RETRAIN: ${AUTO_RETRAIN:-false}
-      APP_TIMEZONE: ${APP_TIMEZONE:-Europe/Paris}
-      REPORT_WEEKDAY: ${REPORT_WEEKDAY:-0}
-      REPORT_HOUR: ${REPORT_HOUR:-8}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
     # Aucun port publié : seuls Alertmanager et le trainer lui parlent, sur le réseau interne
-    networks: [monitoring-net, db-net, mail-net]
+    networks: [monitoring-net, mail-net]
 
   # Boîte mail de test : capture tous les emails pour les lire dans un navigateur.
   # Pour envoyer de vrais emails, renseigner SMTP_HOST, SMTP_PORT, SMTP_SECURITY, SMTP_USER
@@ -152,7 +149,6 @@ services:
       TRAINER_TOKEN: ${TRAINER_TOKEN}
       NOTIFIER_TOKEN: ${NOTIFIER_TOKEN}
       RETRAIN_TRIALS: ${RETRAIN_TRIALS:-20}
-      RETRAIN_INTERVAL_DAYS: ${RETRAIN_INTERVAL_DAYS:-0}
       RETRAIN_MIN_HOURS: ${RETRAIN_MIN_HOURS:-24}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
     volumes:
@@ -162,32 +158,6 @@ services:
     networks: [db-net, monitoring-net]
     depends_on:
       postgres: {condition: service_healthy}
-
-  # Interface MLflow : consulter les duels champion / challenger et le registre.
-  # Optionnelle (profil « outils ») car gourmande : le trainer écrit dans le registre
-  # sans elle. La lancer quand on veut consulter les expériences :
-  #   docker compose -f docker-compose.yml -f docker-compose.monitoring.yml --profile outils up -d mlflow
-  mlflow:
-    <<: [*logging, *hardening]
-    profiles: [outils]
-    image: ${DOCKERHUB_USER:-schaphath}/attrition-trainer:${VERSION}
-    container_name: attrition-mlflow
-    restart: unless-stopped
-    command: >
-      mlflow server --backend-store-uri sqlite:////app/mlflow/mlflow.db
-      --default-artifact-root file:///app/mlflow/artifacts
-      --host 0.0.0.0 --port 5000 --workers 1
-      --allowed-hosts "127.0.0.1:5010,localhost:5010,127.0.0.1:5000"
-    volumes:
-      - mlflow-data:/app/mlflow
-    ports: ["127.0.0.1:5010:5000"]
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=10)"]
-      interval: 60s
-      timeout: 15s
-      retries: 5
-      start_period: 300s
-    networks: [monitoring-net]
 
   grafana:
     <<: [*logging]

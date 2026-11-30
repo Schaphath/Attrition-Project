@@ -28,6 +28,9 @@ x-logging: &logging
 # Durcissement commun : aucune capacité Linux, pas d'élévation de privilèges,
 # système de fichiers en lecture seule (seul /tmp est inscriptible, en mémoire).
 x-hardening: &hardening
+  # init : un mini-processus (tini) relaie les signaux d'arrêt et nettoie les processus terminés.
+  # Sans lui, un conteneur peut rester bloqué à l'arrêt avec des processus « zombies ».
+  init: true
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
   read_only: true
