@@ -78,14 +78,14 @@ jobs:
             -r Interface/requirements_interface.txt -r requirements_dev.txt
           python -m pip install --no-deps -e .
 
-      # Les données sont versionnées avec DVC. Si le stockage distant (DagsHub) est configuré
-      # dans les secrets du dépôt, on l'utilise ; sinon on télécharge le jeu public et on
-      # vérifie son empreinte avant de s'en servir.
+      # Les données sont versionnées avec DVC. Si le stockage distant (DagsHub) est déclaré dans
+      # .dvc/config ET que le jeton est dans les secrets du dépôt, on l'utilise ; sinon on télécharge
+      # le jeu public et on vérifie son empreinte avant de s'en servir.
       - name: Récupération des données
         env:
           DAGSHUB_TOKEN: ${{ secrets.DAGSHUB_TOKEN }}
         run: |
-          if [ -n "$DAGSHUB_TOKEN" ]; then
+          if [ -n "$DAGSHUB_TOKEN" ] && dvc remote list | grep -q "^origin"; then
             dvc remote modify origin --local access_key_id "$DAGSHUB_TOKEN"
             dvc remote modify origin --local secret_access_key "$DAGSHUB_TOKEN"
             dvc pull
