@@ -13,11 +13,11 @@ ou le seuil, les scores annoncés seraient trop optimistes : on aurait en quelqu
 sorte révisé l'examen avec les questions de l'examen.
 
 Utilisation :
-    python Model/train.py                    # entraîne, sauvegarde, trace dans MLflow
-    python Model/train.py --trials 10        # réglage plus rapide (pour essayer)
-    python Model/train.py --no-mlflow        # sans MLflow
+    python Model/train.py  # entraîne, sauvegarde, trace dans MLflow
+    python Model/train.py --trials 10  # réglage plus rapide (pour essayer)
+    python Model/train.py --no-mlflow  # sans MLflow
     python Model/train.py --output-dir tmp/  # sauvegarde ailleurs, sans écraser le modèle en place
-    mlflow ui --backend-store-uri sqlite:///mlflow.db   # consulter les expériences
+    mlflow ui --backend-store-uri sqlite:///mlflow.db  # consulter les expériences
 """
 
 import argparse
@@ -111,22 +111,17 @@ optuna.logging.set_verbosity(optuna.logging.WARNING)
 # LightGBM prévient quand il reçoit un DataFrame après un fit sur des noms de colonnes : sans gravité
 warnings.filterwarnings("ignore", message="X does not have valid feature names")
 
-
-# ==========================================================================
 #  Les modèles candidats
-# ==========================================================================
 def make_pipeline(model) -> Pipeline:
     """Même préparation pour tous les modèles : la comparaison porte sur l'algorithme seul."""
     return Pipeline([
         ("features", FeatureEngineer()),
         ("prep", build_preprocessor()),
-        ("model", model),
+        ("model", model)
     ])
-
 
 def build_candidates() -> dict[str, Pipeline]:
     """Six familles d'algorithmes, des plus simples aux plus puissants.
-
     Aucune pondération des classes ici (pas de class_weight="balanced") : elle
     déforme les probabilités. Or le calcul de rentabilité a besoin de probabilités
     honnêtes. Le déséquilibre (26 % de partants) est géré plus loin, par le choix
@@ -151,14 +146,12 @@ def build_candidates() -> dict[str, Pipeline]:
         "Hist Gradient Boosting": HistGradientBoostingClassifier(
             learning_rate=0.05, max_iter=300, max_depth=4, random_state=RANDOM_STATE
         ),
-        "Naive Bayes": GaussianNB(),
+        "Naive Bayes": GaussianNB()
     }
     return {name: make_pipeline(model) for name, model in models.items()}
 
 
-# ==========================================================================
 #  1) Choix de l'algorithme
-# ==========================================================================
 def compare_models(pipelines: dict[str, Pipeline], X_train, y_train, cv) -> pd.DataFrame:
     """Compare les candidats en validation croisée, sur le train uniquement.
 
@@ -170,15 +163,15 @@ def compare_models(pipelines: dict[str, Pipeline], X_train, y_train, cv) -> pd.D
     for name, pipeline in pipelines.items():
         scores = cross_validate(
             pipeline, X_train, y_train, cv=cv, n_jobs=-1,
-            scoring=["average_precision", "roc_auc", "neg_brier_score", "neg_log_loss"],
-        )
+            scoring=["average_precision", "roc_auc", "neg_brier_score", "neg_log_loss"])
+
         row = {
             "Model": name,
             "AUC_PR": scores["test_average_precision"].mean(),
             "AUC_PR_std": scores["test_average_precision"].std(),
             "AUC_ROC": scores["test_roc_auc"].mean(),
             "Brier": -scores["test_neg_brier_score"].mean(),
-            "LogLoss": -scores["test_neg_log_loss"].mean(),
+            "LogLoss": -scores["test_neg_log_loss"].mean()
         }
         rows.append(row)
         print(f"  {name:<24} AUC-PR {row['AUC_PR']:.3f} ± {row['AUC_PR_std']:.3f} | "
@@ -186,10 +179,7 @@ def compare_models(pipelines: dict[str, Pipeline], X_train, y_train, cv) -> pd.D
 
     return pd.DataFrame(rows).sort_values("AUC_PR", ascending=False, ignore_index=True)
 
-
-# ==========================================================================
 #  2) Réglage des hyperparamètres
-# ==========================================================================
 def suggest_model(name: str, trial: optuna.Trial):
     """Espace de recherche de chaque algorithme.
 
@@ -205,8 +195,7 @@ def suggest_model(name: str, trial: optuna.Trial):
             max_depth=trial.suggest_int("max_depth", 4, 14),
             min_samples_leaf=trial.suggest_int("min_samples_leaf", 2, 30),
             max_features=trial.suggest_float("max_features", 0.2, 0.8),
-            random_state=RANDOM_STATE, n_jobs=1,
-        )
+            random_state=RANDOM_STATE, n_jobs=1)
 
     if name == "XGBoost":
         return XGBClassifier(
@@ -217,8 +206,7 @@ def suggest_model(name: str, trial: optuna.Trial):
             subsample=trial.suggest_float("subsample", 0.6, 1.0),
             colsample_bytree=trial.suggest_float("colsample_bytree", 0.5, 1.0),
             reg_lambda=trial.suggest_float("reg_lambda", 1e-2, 20, log=True),
-            eval_metric="logloss", random_state=RANDOM_STATE, n_jobs=1,
-        )
+            eval_metric="logloss", random_state=RANDOM_STATE, n_jobs=1)
 
     if name == "LightGBM":
         return LGBMClassifier(
@@ -230,8 +218,7 @@ def suggest_model(name: str, trial: optuna.Trial):
             subsample_freq=1,
             colsample_bytree=trial.suggest_float("colsample_bytree", 0.5, 1.0),
             reg_lambda=trial.suggest_float("reg_lambda", 1e-2, 20, log=True),
-            random_state=RANDOM_STATE, n_jobs=1, verbose=-1,
-        )
+            random_state=RANDOM_STATE, n_jobs=1, verbose=-1)
 
     if name == "Hist Gradient Boosting":
         return HistGradientBoostingClassifier(
@@ -240,8 +227,7 @@ def suggest_model(name: str, trial: optuna.Trial):
             max_depth=trial.suggest_int("max_depth", 2, 8),
             min_samples_leaf=trial.suggest_int("min_samples_leaf", 10, 120),
             l2_regularization=trial.suggest_float("l2_regularization", 1e-3, 10, log=True),
-            random_state=RANDOM_STATE,
-        )
+            random_state=RANDOM_STATE)
 
     if name == "Naive Bayes":
         return GaussianNB(var_smoothing=trial.suggest_float("var_smoothing", 1e-12, 1e-3, log=True))
@@ -263,8 +249,8 @@ def tune_model(name: str, X_train, y_train, cv, n_trials: int, baseline_score: f
         return scores["test_score"].mean()
 
     study = optuna.create_study(
-        direction="maximize", sampler=optuna.samplers.TPESampler(seed=RANDOM_STATE)
-    )
+        direction="maximize", sampler=optuna.samplers.TPESampler(seed=RANDOM_STATE))
+
     study.optimize(objective, n_trials=n_trials, show_progress_bar=False)
 
     print(f"  Meilleur essai : AUC-PR {study.best_value:.4f} (paramètres par défaut : {baseline_score:.4f})")
@@ -275,10 +261,7 @@ def tune_model(name: str, X_train, y_train, cv, n_trials: int, baseline_score: f
     best_model = suggest_model(name, optuna.trial.FixedTrial(study.best_params))
     return make_pipeline(best_model), study.best_params, study
 
-
-# ==========================================================================
 #  3) Calibration
-# ==========================================================================
 def select_calibration(pipeline: Pipeline, X_train, y_train, cv):
     """Compare « sans calibration », « sigmoid » et « isotonic » hors échantillon.
 
@@ -290,8 +273,8 @@ def select_calibration(pipeline: Pipeline, X_train, y_train, cv):
     candidates = {
         "aucune": clone(pipeline),
         "sigmoid": CalibratedClassifierCV(clone(pipeline), method="sigmoid", cv=5),
-        "isotonic": CalibratedClassifierCV(clone(pipeline), method="isotonic", cv=5),
-    }
+        "isotonic": CalibratedClassifierCV(clone(pipeline), method="isotonic", cv=5)
+        }
     scores, oof = {}, {}
     for method, estimator in candidates.items():
         proba = cross_val_predict(estimator, X_train, y_train, cv=cv, method="predict_proba", n_jobs=-1)[:, 1]
@@ -309,10 +292,7 @@ def select_calibration(pipeline: Pipeline, X_train, y_train, cv):
 
     return best, candidates[best], oof[best], scores
 
-
-# ==========================================================================
 #  Évaluation
-# ==========================================================================
 def top_decile_lift(y_true, proba) -> float:
     """Combien de fois plus de partants dans les 10 % de clients les plus risqués qu'en moyenne.
 
@@ -323,7 +303,6 @@ def top_decile_lift(y_true, proba) -> float:
     n_top = max(1, int(len(y_true) * 0.10))
     top = np.argsort(-np.asarray(proba))[:n_top]
     return float(y_true[top].mean() / y_true.mean())
-
 
 def fairness_report(X_test: pd.DataFrame, y_test, y_pred) -> dict:
     """Compare le comportement du modèle d'un groupe à l'autre.
@@ -345,20 +324,17 @@ def fairness_report(X_test: pd.DataFrame, y_test, y_pred) -> dict:
                 "taux_depart_reel": round(float(y_test[mask].mean()), 4),
                 "taux_contact": round(float(y_pred[mask].mean()), 4),
                 "recall": round(float(recall_score(y_test[mask], y_pred[mask], zero_division=0)), 4),
-                "precision": round(float(precision_score(y_test[mask], y_pred[mask], zero_division=0)), 4),
+                "precision": round(float(precision_score(y_test[mask], y_pred[mask], zero_division=0)), 4)
             }
         recalls = [g["recall"] for g in groups.values()]
         report[attribute] = {
             "groupes": groups,
             # Écart de recall entre le groupe le mieux et le moins bien servi
-            "ecart_recall": round(max(recalls) - min(recalls), 4),
+            "ecart_recall": round(max(recalls) - min(recalls), 4)
         }
     return report
 
-
-# ==========================================================================
 #  Figures
-# ==========================================================================
 def build_figures(results_df, cm, y_test, proba_raw, proba_final, curve, threshold, base_profit,
                   model_name, calib_method, fairness, learning) -> dict[str, plt.Figure]:
     figures = {}
@@ -368,8 +344,10 @@ def build_figures(results_df, cm, y_test, proba_raw, proba_final, curve, thresho
     ordered = results_df.sort_values("AUC_PR")
     colors = [COLOR_ACCENT if m == model_name else COLOR_MAIN for m in ordered["Model"]]
     ax.barh(ordered["Model"], ordered["AUC_PR"], xerr=ordered["AUC_PR_std"], color=colors, capsize=4)
+
     for i, value in enumerate(ordered["AUC_PR"]):
         ax.text(value + 0.01, i, f"{value:.3f}", va="center", fontweight="bold")
+
     ax.set_xlabel("AUC-PR moyenne (validation croisée 5 plis)")
     ax.set_title("Comparaison des algorithmes", fontweight="bold")
     ax.set_xlim(0, 1)
@@ -493,15 +471,11 @@ def build_shap_figures(explainer_pipeline: Pipeline, X_train, X_test) -> tuple[d
     importance = (
         pd.DataFrame({"variable": sample.columns, "importance": np.abs(values.values).mean(axis=0)})
         .sort_values("importance", ascending=False)
-        .head(15)
-    )
+        .head(15))
     top = [{"variable": r.variable, "importance": round(float(r.importance), 4)} for r in importance.itertuples()]
     return figures, top
 
-
-# ==========================================================================
 #  Entraînement complet
-# ==========================================================================
 def load_training_data(path: Path) -> pd.DataFrame:
     """Charge le fichier propre produit par le notebook, ou le reconstruit depuis le brut.
 
@@ -515,7 +489,6 @@ def load_training_data(path: Path) -> pd.DataFrame:
         df = clean_raw_data(pd.read_csv(RAW_DATA_PATH))
     # Contrôle complet avant d'apprendre quoi que ce soit : modalités, bornes, cohérence
     return validate_clients(df, with_target=True)
-
 
 def train_model(df: pd.DataFrame, n_trials: int = 40, params: business.CampaignParams | None = None,
                 save: bool = True, output_dir: Path = MODELS_DIR, test_df: pd.DataFrame | None = None) -> dict:
@@ -534,8 +507,7 @@ def train_model(df: pd.DataFrame, n_trials: int = 40, params: business.CampaignP
 
     if test_df is None:
         X_train, X_test, y_train, y_test = train_test_split(
-            X, y, test_size=TEST_SIZE, random_state=RANDOM_STATE, stratify=y
-        )
+            X, y, test_size=TEST_SIZE, random_state=RANDOM_STATE, stratify=y)
     else:
         X_train, y_train = X, y
         X_test, y_test = test_df[MODEL_INPUT_COLUMNS], test_df[TARGET].astype(int)
@@ -547,18 +519,17 @@ def train_model(df: pd.DataFrame, n_trials: int = 40, params: business.CampaignP
     print("1) Comparaison des algorithmes (validation croisée sur l'entraînement)")
     results_df = compare_models(build_candidates(), X_train, y_train, cv)
     model_name = results_df.loc[0, "Model"]
-    print(f"  -> Retenu : {model_name}\n")
+    print(f"-> Retenu : {model_name}\n")
 
     print(f"2) Réglage des hyperparamètres de {model_name} ({n_trials} essais Optuna)")
-    tuned, best_params, _ = tune_model(
-        model_name, X_train, y_train, cv, n_trials, baseline_score=results_df.loc[0, "AUC_PR"]
-    )
+    tuned, best_params, _ = tune_model(model_name, X_train, y_train, cv,
+                                       n_trials, baseline_score=results_df.loc[0, "AUC_PR"])
     base_pipeline = tuned if tuned is not None else build_candidates()[model_name]
     print()
 
     print("3) Choix de la calibration")
     calib_method, calibrated, oof_proba, calib_scores = select_calibration(base_pipeline, X_train, y_train, cv)
-    print(f"  -> Retenue : {calib_method}\n")
+    print(f"-> Retenue : {calib_method}\n")
 
     # Le seuil est choisi sur des prédictions hors échantillon de l'entraînement, jamais sur le test
     threshold, _ = business.best_profit_threshold(y_train, oof_proba, X_train["MonthlyCharges"], params)
@@ -583,8 +554,7 @@ def train_model(df: pd.DataFrame, n_trials: int = 40, params: business.CampaignP
     profit_model = business.realized_profit(y_test, y_pred, monthly_test, params)
     profit_everyone = business.realized_profit(y_test, np.ones_like(y_test), monthly_test, params)
     profit_individual = business.realized_profit(
-        y_test, business.should_contact(proba_final, monthly_test, params), monthly_test, params
-    )
+        y_test, business.should_contact(proba_final, monthly_test, params), monthly_test, params)
 
     test_metrics = {
         "roc_auc": roc_auc_score(y_test, proba_final),
@@ -596,29 +566,31 @@ def train_model(df: pd.DataFrame, n_trials: int = 40, params: business.CampaignP
         "brier_avant_calibration": brier_score_loss(y_test, proba_raw),
         "log_loss": log_loss(y_test, proba_final),
         "lift_top10": top_decile_lift(y_test, proba_final),
-        "taux_contact": float(y_pred.mean()),
-    }
+        "taux_contact": float(y_pred.mean())
+        }
     business_metrics = {
         "gain_campagne_modele": round(profit_model, 2),
         "gain_contacter_tout_le_monde": round(profit_everyone, 2),
         "gain_regle_individuelle": round(profit_individual, 2),
         "gain_supplementaire_vs_tout_le_monde": round(profit_model - profit_everyone, 2),
         "gain_par_client_test": round(profit_model / len(y_test), 2),
-        "n_clients_test": int(len(y_test)),
-    }
+        "n_clients_test": int(len(y_test))
+        }
 
     report = classification_report(y_test, y_pred, target_names=["Reste (0)", "Part (1)"], digits=3)
     print(report)
+
     for name, value in test_metrics.items():
-        print(f"  {name:<26} {value:.4f}")
-    print(f"\n  Gain de la campagne (test, {len(y_test)} clients) : {profit_model:,.0f} €")
-    print(f"  En contactant tout le monde                 : {profit_everyone:,.0f} €")
-    print(f"  Avec la règle individuelle (simulateur)     : {profit_individual:,.0f} €\n")
+        print(f" {name:<26} {value:.4f}")
+
+    print(f"\n Gain de la campagne (test, {len(y_test)} clients) : {profit_model:,.0f} €")
+    print(f"En contactant tout le monde : {profit_everyone:,.0f} €")
+    print(f"Avec la règle individuelle (simulateur): {profit_individual:,.0f} €\n")
 
     failed = [
         name for name, minimum in QUALITY_GATES.items()
-        if (test_metrics[name] > minimum if name == "brier" else test_metrics[name] < minimum)
-    ]
+        if (test_metrics[name] > minimum if name == "brier" else test_metrics[name] < minimum)]
+
     if failed:
         print(f"/!\\ Seuils de qualité non atteints : {failed}. La CI refusera ce modèle.\n")
 
@@ -629,21 +601,21 @@ def train_model(df: pd.DataFrame, n_trials: int = 40, params: business.CampaignP
 
     print("6) Contrôle d'équité")
     fairness = fairness_report(X_test, y_test, y_pred)
+
     for attribute, info in fairness.items():
-        print(f"  {attribute:<14} écart de recall entre groupes : {info['ecart_recall']:.3f}")
+        print(f" {attribute:<14} écart de recall entre groupes : {info['ecart_recall']:.3f}")
+
     print()
 
     print("Courbe d'apprentissage et explications SHAP...")
     sizes, train_scores, val_scores = learning_curve(
         clone(base_pipeline), X_train, y_train, cv=cv, scoring="average_precision",
-        n_jobs=-1, train_sizes=np.linspace(0.1, 1.0, 8),
-    )
+        n_jobs=-1, train_sizes=np.linspace(0.1, 1.0, 8))
+
     curve = business.profit_curve(y_test, proba_final, monthly_test, params)
-    figures = build_figures(
-        results_df, cm, y_test, proba_raw, proba_final, curve, threshold, profit_everyone,
-        model_name, calib_method, fairness,
-        (sizes, train_scores.mean(axis=1), val_scores.mean(axis=1)),
-    )
+    figures = build_figures(results_df, cm, y_test, proba_raw, proba_final,
+                            curve, threshold, profit_everyone, model_name, calib_method, fairness,
+                            (sizes, train_scores.mean(axis=1), val_scores.mean(axis=1)))
     shap_figures, shap_top = build_shap_figures(explainer_pipeline, X_train, X_test)
     figures.update(shap_figures)
 
@@ -671,8 +643,8 @@ def train_model(df: pd.DataFrame, n_trials: int = 40, params: business.CampaignP
         "cv_comparison": results_df.round(4).to_dict(orient="records"),
         "calibration_cv": {m: {k: round(float(v), 4) for k, v in s.items()} for m, s in calib_scores.items()},
         "fairness": fairness,
-        "shap_top_features": shap_top,
-    }
+        "shap_top_features": shap_top
+        }
 
     if save:
         save_artifacts(final_model, explainer_pipeline, X_train, metadata, Path(output_dir))
@@ -683,9 +655,8 @@ def train_model(df: pd.DataFrame, n_trials: int = 40, params: business.CampaignP
         "cv_results": results_df,
         "report": report,
         "figures": figures,
-        "X_test": X_test,
-    }
-
+        "X_test": X_test
+        }
 
 def save_artifacts(final_model, explainer_pipeline, X_train, metadata: dict, output_dir: Path) -> None:
     """Sauvegarde le modèle, l'explicateur et la fiche, avec l'empreinte de chaque fichier.
@@ -705,30 +676,24 @@ def save_artifacts(final_model, explainer_pipeline, X_train, metadata: dict, out
 
     metadata["artifacts_sha256"] = {
         MODEL_FILENAME: file_sha256(model_path),
-        EXPLAINER_FILENAME: file_sha256(explainer_path),
-    }
+        EXPLAINER_FILENAME: file_sha256(explainer_path)}
+
     card_path = output_dir / MODEL_CARD_FILENAME
     card_path.write_text(json.dumps(metadata, indent=2, ensure_ascii=False), encoding="utf-8")
-    print(f"Modèle sauvegardé  : {model_path}")
-    print(f"Explicateur SHAP   : {explainer_path}")
-    print(f"Fiche du modèle    : {card_path}")
+    print(f"Modèle sauvegardé : {model_path}")
+    print(f"Explicateur SHAP : {explainer_path}")
+    print(f"Fiche du modèle : {card_path}")
 
-
-# ==========================================================================
 #  Suivi MLflow
-# ==========================================================================
 def file_sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
-
 
 def git_commit() -> str:
     try:
         return subprocess.run(
-            ["git", "rev-parse", "HEAD"], cwd=BASE_DIR, capture_output=True, text=True, check=True
-        ).stdout.strip()
+            ["git", "rev-parse", "HEAD"], cwd=BASE_DIR, capture_output=True, text=True, check=True).stdout.strip()
     except (OSError, subprocess.CalledProcessError):
         return "inconnu"
-
 
 def log_to_mlflow(outputs: dict, data_path: Path, df: pd.DataFrame, extra_tags: dict | None = None,
                   alias: str | None = None) -> str | None:
@@ -765,8 +730,8 @@ def log_to_mlflow(outputs: dict, data_path: Path, df: pd.DataFrame, extra_tags: 
             "data_sha256": file_sha256(data_path) if data_path.exists() else "construit en mémoire",
             "sklearn_version": meta["sklearn_version"],
             "quality_gates_passed": str(meta["quality_gates_passed"]),
-            **(extra_tags or {}),
-        })
+            **(extra_tags or {})
+            })
         mlflow.log_params({
             "model": meta["model"],
             "calibration": meta["calibration"],
@@ -774,8 +739,8 @@ def log_to_mlflow(outputs: dict, data_path: Path, df: pd.DataFrame, extra_tags: 
             "test_size": TEST_SIZE,
             "random_state": RANDOM_STATE,
             **{f"campaign_{k}": v for k, v in meta["campaign_params"].items()},
-            **{f"hp_{k}": v for k, v in meta["hyperparameters"].items()},
-        })
+            **{f"hp_{k}": v for k, v in meta["hyperparameters"].items()}
+            })
         mlflow.log_metrics({f"test_{k}": v for k, v in meta["test_metrics"].items()})
         mlflow.log_metrics({k: v for k, v in meta["business_metrics"].items() if isinstance(v, int | float)})
 
@@ -784,8 +749,10 @@ def log_to_mlflow(outputs: dict, data_path: Path, df: pd.DataFrame, extra_tags: 
             mlflow.log_metrics({f"{prefix}_auc_pr": row.AUC_PR, f"{prefix}_auc_roc": row.AUC_ROC})
 
         mlflow.log_input(mlflow.data.from_pandas(df, source=str(data_path), targets=TARGET), context="training")
+
         for name, fig in outputs["figures"].items():
             mlflow.log_figure(fig, f"figures/{name}")
+
         mlflow.log_text(outputs["report"], "classification_report.txt")
         mlflow.log_dict(meta, "model_card.json")
 
@@ -798,15 +765,16 @@ def log_to_mlflow(outputs: dict, data_path: Path, df: pd.DataFrame, extra_tags: 
             signature=infer_signature(example, outputs["model"].predict_proba(example)[:, 1]),
             input_example=example,
             registered_model_name=MLFLOW_REGISTERED_MODEL,
-            serialization_format="cloudpickle",
-        )
+            serialization_format="cloudpickle")
+
     version = str(info.registered_model_version) if info.registered_model_version else None
+
     if alias and version:
         MlflowClient().set_registered_model_alias(MLFLOW_REGISTERED_MODEL, alias, version)
-    print(f"Expérience tracée dans MLflow ({tracking_uri}), version {version}"
-          + (f", alias « {alias} »" if alias else ""))
-    return version
 
+    print(f"Expérience tracée dans MLflow ({tracking_uri}), "
+          f"version {version}" + (f", alias « {alias} »" if alias else ""))
+    return version
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Entraîne le modèle d'attrition.")
@@ -817,7 +785,6 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--no-mlflow", action="store_true", help="Ne pas tracer dans MLflow")
     return parser.parse_args()
 
-
 if __name__ == "__main__":
     args = parse_args()
     data = load_training_data(args.data)
@@ -826,6 +793,7 @@ if __name__ == "__main__":
     args.figures_dir.mkdir(parents=True, exist_ok=True)
     for filename, figure in outputs["figures"].items():
         figure.savefig(args.figures_dir / filename, dpi=120, bbox_inches="tight")
+
     print(f"Figures enregistrées dans {args.figures_dir}")
 
     if not args.no_mlflow:

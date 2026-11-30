@@ -12,12 +12,11 @@ On distingue deux niveaux de contrôle :
      une validation colonne par colonne, mais fausse complètement la prédiction.
 """
 
+# Packages
 import pandas as pd
 import pandera.pandas as pa
 
-# --------------------------------------------------------------------------
-#  Les modalités autorisées, exactement comme dans les données d'origine
-# --------------------------------------------------------------------------
+#  Les modalités autorisées
 YES_NO = ["No", "Yes"]
 NO_PHONE = "No phone service"
 NO_INTERNET = "No internet service"
@@ -29,8 +28,7 @@ INTERNET_OPTIONS = [
     "DeviceProtection",
     "TechSupport",
     "StreamingTV",
-    "StreamingMovies",
-]
+    "StreamingMovies"]
 
 CATEGORIES: dict[str, list[str]] = {
     "gender": ["Female", "Male"],
@@ -46,8 +44,7 @@ CATEGORIES: dict[str, list[str]] = {
         "Bank transfer (automatic)",
         "Credit card (automatic)",
         "Electronic check",
-        "Mailed check",
-    ],
+        "Mailed check"]
 }
 
 # Bornes volontairement un peu plus larges que les données d'entraînement
@@ -55,9 +52,9 @@ CATEGORIES: dict[str, list[str]] = {
 # atypique, mais on refuse une valeur qui ne peut être qu'une erreur de saisie.
 NUMERIC_BOUNDS: dict[str, tuple[float, float]] = {
     "SeniorCitizen": (0, 1),
-    "tenure": (0, 120),            # en mois
-    "MonthlyCharges": (10, 250),   # en euros
-    "TotalCharges": (0, 30_000),   # en euros
+    "tenure": (0, 120), # en mois
+    "MonthlyCharges": (10, 250), # en euros
+    "TotalCharges": (0, 30_000), # en euros
 }
 
 # Les colonnes que le modèle reçoit, dans l'ordre. L'identifiant client n'en fait
@@ -68,19 +65,15 @@ MODEL_INPUT_COLUMNS = [
     "gender", "SeniorCitizen", "Partner", "Dependents", "tenure",
     "PhoneService", "MultipleLines", "InternetService", *INTERNET_OPTIONS,
     "Contract", "PaperlessBilling", "PaymentMethod",
-    "MonthlyCharges", "TotalCharges",
+    "MonthlyCharges", "TotalCharges"
 ]
 
-
-# --------------------------------------------------------------------------
 #  Règles de cohérence entre colonnes
-# --------------------------------------------------------------------------
 def phone_is_consistent(df: pd.DataFrame) -> pd.Series:
     """« No phone service » si et seulement si le client n'a pas de téléphone."""
     no_phone = df["PhoneService"] == "No"
     says_no_phone = df["MultipleLines"] == NO_PHONE
     return no_phone == says_no_phone
-
 
 def internet_is_consistent(df: pd.DataFrame) -> pd.Series:
     """« No internet service » partout si et seulement si le client n'a pas internet."""
@@ -90,10 +83,8 @@ def internet_is_consistent(df: pd.DataFrame) -> pd.Series:
         ok &= no_internet == (df[option] == NO_INTERNET)
     return ok
 
-
 def total_is_plausible(df: pd.DataFrame) -> pd.Series:
     """Le total facturé ne peut pas dépasser de beaucoup « ancienneté × facture actuelle ».
-
     Dans les données, l'écart reste sous 60 % (les tarifs évoluent au fil du temps).
     On tolère le double, plus 50 € de marge pour les tout nouveaux clients :
     au-delà, c'est presque sûrement une inversion de colonnes ou une faute de frappe.
@@ -101,15 +92,12 @@ def total_is_plausible(df: pd.DataFrame) -> pd.Series:
     plafond = 2 * df["tenure"] * df["MonthlyCharges"] + 50
     return df["TotalCharges"] <= plafond
 
-
 # Les règles de cohérence entre colonnes, avec le message affiché en cas d'erreur.
 # Une seule définition, utilisée par Pandera (entraînement, import CSV) et par l'API.
 ROW_CHECKS = {
     "MultipleLines incohérent avec PhoneService": phone_is_consistent,
     "Options internet incohérentes avec InternetService": internet_is_consistent,
-    "TotalCharges trop élevé pour l'ancienneté et la facture": total_is_plausible,
-}
-
+    "TotalCharges trop élevé pour l'ancienneté et la facture": total_is_plausible}
 
 def consistency_errors(df: pd.DataFrame) -> list[dict]:
     """Contrôle rapide des seules règles de cohérence, pour des données déjà typées.
@@ -123,7 +111,6 @@ def consistency_errors(df: pd.DataFrame) -> list[dict]:
         for row in df.index[~rule(df)]:
             errors.append({"ligne": int(row), "colonne": None, "probleme": message, "valeur": None})
     return sorted(errors, key=lambda e: e["ligne"])
-
 
 def _build_client_schema(with_target: bool) -> pa.DataFrameSchema:
     columns: dict[str, pa.Column] = {}
@@ -145,15 +132,12 @@ def _build_client_schema(with_target: bool) -> pa.DataFrameSchema:
         # les refuser : l'API et l'interface ne transmettent de toute façon au modèle
         # que les colonnes de MODEL_INPUT_COLUMNS.
         strict=False,
-        name="client_avec_cible" if with_target else "client",
-    )
-
+        name="client_avec_cible" if with_target else "client")
 
 # Un client à scorer (API, interface)
 CLIENT_SCHEMA = _build_client_schema(with_target=False)
 # Une ligne d'entraînement, avec la réponse connue (Churn = 0 ou 1)
 TRAINING_SCHEMA = _build_client_schema(with_target=True)
-
 
 def validate_clients(df: pd.DataFrame, with_target: bool = False) -> pd.DataFrame:
     """Valide un tableau de clients et renvoie la version typée.
@@ -165,9 +149,7 @@ def validate_clients(df: pd.DataFrame, with_target: bool = False) -> pd.DataFram
     schema = TRAINING_SCHEMA if with_target else CLIENT_SCHEMA
     return schema.validate(df, lazy=True)
 
-
 ROW_RULES = set(ROW_CHECKS)
-
 
 def explain_check(check: str, column: str | None) -> str:
     """Traduit le nom technique d'un contrôle Pandera en phrase compréhensible."""
@@ -213,8 +195,7 @@ def summarize_errors(error: pa.errors.SchemaErrors, max_errors: int = 50) -> lis
             "ligne": row,
             "colonne": column,
             "probleme": explain_check(str(case.check), column),
-            "valeur": None if is_row_rule or pd.isna(case.failure_case) else str(case.failure_case),
-        })
+            "valeur": None if is_row_rule or pd.isna(case.failure_case) else str(case.failure_case)})
         if len(summary) >= max_errors:
             break
     return sorted(summary, key=lambda e: (e["ligne"] is None, e["ligne"] or 0))

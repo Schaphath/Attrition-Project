@@ -1,4 +1,4 @@
-# Dépendances du notebook d'analyse exploratoire, en plus de celles de l'entraînement.
+# Dépendances pour l'analyse exploratoire
 -r ../Model/requirements_train.txt
 seaborn==0.13.2
 scipy==1.16.3
