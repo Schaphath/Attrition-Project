@@ -101,7 +101,7 @@ services:
   # et SMTP_PASSWORD dans le .env (voir Monitoring/README.md).
   mailpit:
     <<: *logging
-    image: axllent/mailpit:v1.28.0
+    image: axllent/mailpit:v1.34.0
     container_name: attrition-mailpit
     restart: unless-stopped
     cap_drop: [ALL]
