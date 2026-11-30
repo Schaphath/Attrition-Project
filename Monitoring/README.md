@@ -22,11 +22,10 @@ flowchart LR
 |---|---|---|
 | `prometheus` | Collecte les métriques, évalue les règles d'alerte | http://127.0.0.1:9091 |
 | `alertmanager` | Regroupe les alertes, évite les doublons, rappelle si le problème dure | http://127.0.0.1:9094 |
-| `notifier` | Met en forme et envoie les emails ; rapport hebdomadaire ; déclenche le réentraînement | réseau interne |
+| `notifier` | Met en forme et envoie les emails ; déclenche le réentraînement | réseau interne |
 | `mailpit` | Boîte mail de test : tous les emails y arrivent tant qu'aucun vrai SMTP n'est configuré | http://127.0.0.1:8026 |
 | `evidently` | Dérive des données et performance réelle (issues saisies par les conseillers) | http://127.0.0.1:8086 |
 | `trainer` | Duel champion / challenger, à la demande ou planifié | réseau interne |
-| `mlflow` | Expériences et registre des modèles (alias `champion` et `challenger`) | http://127.0.0.1:5010 |
 | `grafana` | Tableaux de bord « API » et « Modèle et métier » | http://127.0.0.1:3010 |
 
 ## Les règles d'alerte
@@ -62,7 +61,6 @@ Pour les recevoir vraiment, par exemple avec Gmail :
    SMTP_PASSWORD=le-mot-de-passe-d-application
    SMTP_FROM=votre.adresse@gmail.com
    ALERT_EMAIL_TO=votre.adresse@gmail.com
-   REPORT_EMAIL_TO=votre.adresse@gmail.com
    ```
 
 4. Relancer le notifier : `docker compose -f docker-compose.yml -f docker-compose.monitoring.yml up -d notifier`
@@ -73,10 +71,6 @@ La connexion au serveur est chiffrée (STARTTLS, certificat vérifié).
 ## Commandes utiles
 
 ```bash
-# Envoyer le rapport hebdomadaire tout de suite
-docker compose -f docker-compose.yml -f docker-compose.monitoring.yml exec notifier \
-  python -c "from notifier import send_weekly_report; send_weekly_report()"
-
 # Lancer un duel champion / challenger à la main
 docker compose -f docker-compose.yml -f docker-compose.monitoring.yml exec trainer \
   python retrain_service.py --once

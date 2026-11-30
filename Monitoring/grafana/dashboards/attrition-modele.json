@@ -422,9 +422,9 @@
     },
     {
       "id": 8,
-      "type": "bargauge",
-      "title": "Score de dérive par variable (p-value : plus c'est bas, plus ça dérive)",
-      "description": "Score calculé par Evidently pour chaque variable. Sous 0,05 : distribution significativement différente.",
+      "type": "stat",
+      "title": "Dérive par variable",
+      "description": "Décision d'Evidently pour chaque variable surveillée. Selon le volume de données, Evidently utilise un test statistique (p-value) ou une distance (Wasserstein, Jensen-Shannon) : cette case affiche directement sa conclusion. Scores détaillés : http://127.0.0.1:8086",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -442,7 +442,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "attrition_feature_drift_score",
+          "expr": "attrition_feature_drifted",
           "legendFormat": "{{feature}}",
           "instant": true,
           "range": false
@@ -450,10 +450,6 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "min": 0,
-          "max": 1,
-          "unit": "none",
-          "decimals": 3,
           "color": {
             "mode": "thresholds"
           },
@@ -461,33 +457,47 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "red",
+                "color": "green",
                 "value": null
               },
               {
-                "color": "orange",
-                "value": 0.01
-              },
-              {
-                "color": "green",
-                "value": 0.05
+                "color": "red",
+                "value": 1
               }
             ]
-          }
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "stable",
+                  "index": 0
+                },
+                "1": {
+                  "text": "en dérive",
+                  "index": 1
+                }
+              }
+            }
+          ]
         },
         "overrides": []
       },
       "options": {
-        "orientation": "horizontal",
-        "displayMode": "gradient",
-        "showUnfilled": true,
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
           ],
           "fields": "",
           "values": false
-        }
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "wideLayout": true
       }
     },
     {

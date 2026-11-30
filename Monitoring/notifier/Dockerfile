@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # Service d'envoi des emails : alertes, résultats de réentraînement, rapport hebdomadaire.
 # Construction (depuis la racine du projet) :
-#   docker build -f Monitoring/notifier/Dockerfile -t attrition-notifier .
+# docker build -f Monitoring/notifier/Dockerfile -t attrition-notifier .
 
 FROM python:3.12.12-slim-bookworm AS builder
 
@@ -14,7 +14,6 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 RUN python -m venv "$VIRTUAL_ENV" && pip install --upgrade pip
 COPY Monitoring/notifier/requirements_notifier.txt /tmp/requirements.txt
 RUN pip install -r /tmp/requirements.txt
-
 
 FROM python:3.12.12-slim-bookworm AS runtime
 
@@ -36,7 +35,6 @@ RUN apt-get update && apt-get upgrade -y && \
     useradd --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
 
 COPY --from=builder /opt/venv /opt/venv
-COPY attrition/__init__.py attrition/business.py /app/attrition/
 COPY Monitoring/notifier/notifier.py Monitoring/notifier/emails.py /app/
 
 WORKDIR /app

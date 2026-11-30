@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # Job de surveillance du modèle : dérive des données (Evidently) et performance réelle.
-# Construction (depuis la racine du projet) :
-#   docker build -f Monitoring/evidently/Dockerfile -t attrition-evidently .
+# Construction depuis la racine du projet.
+# docker build -f Monitoring/evidently/Dockerfile -t attrition-evidently .
 
 FROM python:3.12.12-slim-bookworm AS builder
 
@@ -14,7 +14,6 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 RUN python -m venv "$VIRTUAL_ENV" && pip install --upgrade pip
 COPY Monitoring/evidently/requirements_evidently.txt /tmp/requirements.txt
 RUN pip install -r /tmp/requirements.txt
-
 
 FROM python:3.12.12-slim-bookworm AS runtime
 

@@ -1,7 +1,3 @@
 # Versions exactes pour une construction reproductible.
-# L'envoi des emails n'utilise que la bibliothèque standard (smtplib) : pas de dépendance en plus.
+# L'envoi des emails n'utilise que la bibliothèque standard (smtplib).
 prometheus-client==0.23.1  # expose /metrics
-psycopg[binary]==3.2.12    # lecture de la table predictions pour le rapport hebdomadaire
-numpy==2.4.6               # calcul du bilan de campagne (paquet partagé attrition)
-pandas==2.2.3
-tzdata==2025.2             # fuseaux horaires (heure d'envoi du rapport)

@@ -1,9 +1,8 @@
 """Mise en forme des emails envoyés par le notifier.
 
-Trois types d'emails :
+Deux types d'emails :
   - alerte (déclenchée ou résolue), reçue d'Alertmanager ;
   - résultat d'un réentraînement (nouveau modèle promu ou challenger rejeté) ;
-  - rapport hebdomadaire pour le service rétention.
 
 Chaque email existe en deux versions : HTML (lisible et coloré) et texte brut (pour
 les messageries qui n'affichent pas le HTML). Toute valeur venue de l'extérieur
@@ -20,7 +19,6 @@ from html import escape
 BLUE, ORANGE, GREEN, RED, GREY = "#2563EB", "#F97316", "#16A34A", "#DC2626", "#64748B"
 SEVERITY = {"critical": ("CRITIQUE", RED), "warning": ("ATTENTION", ORANGE)}
 CATEGORY = {"technique": "Technique", "modele": "Modèle", "metier": "Métier"}
-
 
 def _layout(title: str, color: str, body: str) -> str:
     """Gabarit commun : bandeau coloré, contenu, pied de page."""
@@ -41,10 +39,9 @@ def _table(rows: list[tuple[str, str]]) -> str:
     cells = "".join(
         f'<tr><td style="padding:6px 10px;color:{GREY};border-bottom:1px solid #f1f5f9">{escape(k)}</td>'
         f'<td style="padding:6px 10px;font-weight:600;border-bottom:1px solid #f1f5f9">{escape(v)}</td></tr>'
-        for k, v in rows
-    )
-    return f'<table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%">{cells}</table>'
+        for k, v in rows)
 
+    return f'<table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%">{cells}</table>'
 
 def _format_time(value: str | None) -> str:
     """Date ISO d'Alertmanager -> « 27/11/2026 14:05 UTC » (ou chaîne vide)."""
@@ -55,10 +52,7 @@ def _format_time(value: str | None) -> str:
     except ValueError:
         return ""
 
-
-# ==========================================================================
 #  Alertes
-# ==========================================================================
 def alert_email(payload: dict, retrain_requested: bool = False) -> tuple[str, str, str]:
     """Email pour un groupe d'alertes reçu d'Alertmanager (format webhook v4)."""
     alerts = payload.get("alerts", [])
@@ -86,13 +80,13 @@ def alert_email(payload: dict, retrain_requested: bool = False) -> tuple[str, st
             ("Alerte", a_labels.get("alertname", "")),
             ("Gravité", SEVERITY.get(a_labels.get("severity", ""), (a_labels.get("severity", ""), ""))[0]),
             ("Domaine", CATEGORY.get(a_labels.get("category", ""), a_labels.get("category", ""))),
-            ("Début", _format_time(alert.get("startsAt"))),
+            ("Début", _format_time(alert.get("startsAt")))
         ]
         if alert.get("status") == "resolved":
             rows.append(("Fin", _format_time(alert.get("endsAt"))))
         blocks.append(
             f'<p style="margin:0 0 10px">{escape(a_annot.get("description", ""))}</p>' + _table(rows)
-        )
+            )
 
     advice = ""
     if not resolved and labels.get("category") == "modele":
@@ -120,10 +114,7 @@ def alert_email(payload: dict, retrain_requested: bool = False) -> tuple[str, st
         text_lines += ["", "Un réentraînement automatique a été lancé."]
     return subject, "\n".join(text_lines), html_body
 
-
-# ==========================================================================
 #  Réentraînement
-# ==========================================================================
 def retrain_email(result: dict) -> tuple[str, str, str]:
     """Résultat d'un duel champion / challenger."""
     promoted = bool(result.get("promoted"))
@@ -141,8 +132,8 @@ def retrain_email(result: dict) -> tuple[str, str, str]:
          f"{fmt(champion.get('average_precision'))} → {fmt(challenger.get('average_precision'))}"),
         ("Recall champion → challenger", f"{fmt(champion.get('recall'))} → {fmt(challenger.get('recall'))}"),
         ("Gain de campagne champion → challenger",
-         f"{fmt(champion.get('gain'), '{:,.0f} €')} → {fmt(challenger.get('gain'), '{:,.0f} €')}"),
-    ]
+         f"{fmt(champion.get('gain'), '{:,.0f} €')} → {fmt(challenger.get('gain'), '{:,.0f} €')}")
+         ]
     reasons = "".join(f"<li>{escape(r)}</li>" for r in result.get("reasons", []))
 
     if result.get("failed"):
@@ -157,7 +148,7 @@ def retrain_email(result: dict) -> tuple[str, str, str]:
             "<p>Le nouveau modèle a été enregistré dans <code>Save_models/</code> et dans le registre MLflow "
             "(alias <b>champion</b>). Pour le mettre en production : vérifier, committer, puis pousser un tag "
             "<code>vX.Y.Z</code>. La CI rejouera tous les tests avant de publier la nouvelle image de l'API.</p>"
-        )
+            )
     else:
         subject = "[Attrition][MODÈLE] Challenger rejeté, le champion reste en place"
         color, title = BLUE, "Le champion reste en place"
@@ -167,71 +158,3 @@ def retrain_email(result: dict) -> tuple[str, str, str]:
             + next_step)
     text = "\n".join([subject, ""] + [f"{k} : {v}" for k, v in rows] + [""] + result.get("reasons", []))
     return subject, text, _layout(title, color, body)
-
-
-# ==========================================================================
-#  Rapport hebdomadaire
-# ==========================================================================
-def weekly_report_email(stats: dict) -> tuple[str, str, str]:
-    """Rapport du lundi : activité de la semaine, santé du modèle, clients à appeler en priorité."""
-    def pct(value):
-        return f"{value:.0%}" if isinstance(value, int | float) and value == value else "—"
-
-    def euros(value):
-        return f"{value:,.0f} €".replace(",", " ") if isinstance(value, int | float) else "—"
-
-    week = stats.get("week", {})
-    model = stats.get("model", {})
-    campaign = stats.get("campaign", {})
-    alerts = stats.get("firing_alerts", [])
-
-    activity = _table([
-        ("Clients scorés cette semaine", str(week.get("predictions", 0))),
-        ("dont à contacter", str(week.get("to_contact", 0))),
-        ("Issues saisies par les conseillers", str(week.get("outcomes", 0))),
-        ("dont clients partis", str(week.get("left", 0))),
-    ])
-    health = _table([
-        ("Variables en dérive", pct(model.get("drift_share"))),
-        ("Recall réel (partants repérés)", pct(model.get("live_recall"))),
-        ("Précision réelle (alertes justifiées)", pct(model.get("live_precision"))),
-        ("Alertes en cours", str(len(alerts)) + (" : " + ", ".join(alerts) if alerts else "")),
-    ])
-    campaign_rows = _table([
-        ("Clients à contacter (issue encore inconnue)", str(campaign.get("clients_contactes", 0))),
-        ("Coût de la campagne", euros(campaign.get("cout_campagne"))),
-        ("Gain net attendu", euros(campaign.get("gain_net_attendu"))),
-    ])
-
-    top = stats.get("top_clients", [])
-    top_rows = "".join(
-        f"<tr><td style='padding:5px 8px'>{escape(str(c.get('customer_id') or '—'))}</td>"
-        f"<td style='padding:5px 8px;text-align:right;font-weight:700;color:{RED}'>{c['churn_probability']:.0%}</td>"
-        f"<td style='padding:5px 8px;text-align:right'>{c['monthly_charges']:.0f} €</td>"
-        f"<td style='padding:5px 8px'>{escape(str(c.get('contract', '')))}</td></tr>"
-        for c in top
-    )
-    top_table = (
-        "<table cellpadding='0' cellspacing='0' style='border-collapse:collapse;width:100%;font-size:13px'>"
-        "<tr style='background:#f8fafc'><th align='left' style='padding:5px 8px'>Client</th>"
-        "<th align='right' style='padding:5px 8px'>Risque</th><th align='right' style='padding:5px 8px'>Facture</th>"
-        f"<th align='left' style='padding:5px 8px'>Contrat</th></tr>{top_rows}</table>"
-        if top else "<p>Aucun client à risque en attente.</p>"
-    )
-
-    period = stats.get("period", "")
-    subject = f"[Attrition] Rapport hebdomadaire {period}".strip()
-    body = (
-        f"<h3 style='margin-top:0'>Activité de la semaine</h3>{activity}"
-        f"<h3>Santé du modèle</h3>{health}"
-        f"<h3>Campagne de rétention conseillée</h3>{campaign_rows}"
-        f"<h3>Les {len(top)} clients à appeler en priorité</h3>{top_table}"
-    )
-    text = "\n".join([
-        subject, "",
-        f"Clients scorés : {week.get('predictions', 0)} (à contacter : {week.get('to_contact', 0)})",
-        f"Issues saisies : {week.get('outcomes', 0)} (partis : {week.get('left', 0)})",
-        f"Recall réel : {pct(model.get('live_recall'))} | Dérive : {pct(model.get('drift_share'))}",
-        f"Gain net attendu de la campagne : {euros(campaign.get('gain_net_attendu'))}",
-    ])
-    return subject, text, _layout("📊 Rapport hebdomadaire de rétention", BLUE, body)

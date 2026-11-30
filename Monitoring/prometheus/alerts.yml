@@ -5,9 +5,7 @@
 # Les seuils sont volontairement simples : à affiner avec du trafic réel.
 
 groups:
-  # ------------------------------------------------------------------------
   #  Santé technique du service
-  # ------------------------------------------------------------------------
   - name: attrition-technique
     rules:
       - alert: ApiIndisponible
@@ -47,9 +45,7 @@ groups:
           summary: "Le job de surveillance du modèle ne fonctionne plus"
           description: "La dérive et la performance réelle ne sont plus calculées : le modèle n'est plus surveillé."
 
-  # ------------------------------------------------------------------------
   #  Santé du modèle
-  # ------------------------------------------------------------------------
   - name: attrition-modele
     rules:
       - alert: DeriveDesDonnees
@@ -68,9 +64,7 @@ groups:
           summary: "Le modèle rate trop de clients qui partent"
           description: "Sur les issues saisies par les conseillers, seuls {{ $value | humanizePercentage }} des clients partis avaient été signalés (objectif : 60 % minimum)."
 
-  # ------------------------------------------------------------------------
   #  Signal métier
-  # ------------------------------------------------------------------------
   - name: attrition-metier
     rules:
       - alert: HausseClientsARisque

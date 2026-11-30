@@ -1,16 +1,17 @@
-"""Job de surveillance du modèle en production.
+"""Job de surveillance du modèle en production
 
 À intervalle régulier, il :
   1. lit les prédictions récentes dans PostgreSQL (table predictions, en lecture seule) ;
   2. compare le profil des clients scorés à celui des données d'entraînement avec
      Evidently (dérive des données) et enregistre un rapport HTML ;
-  3. mesure la performance RÉELLE du modèle sur les clients dont le conseiller a
+  3. mesure la performance réelle du modèle sur les clients dont le conseiller a
      saisi l'issue (parti / resté), ainsi que le gain réellement obtenu ;
   4. expose le tout sur /metrics pour Prometheus, et les rapports HTML sur /.
 
 Aucune donnée client ne sort de ce job : uniquement des agrégats (taux, moyennes, scores).
 """
 
+# Packages
 import contextlib
 import html
 import logging
@@ -34,15 +35,13 @@ logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO").upper(),
                     format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger("attrition_evidently")
 
-# --------------------------------------------------------------------------
 #  Configuration
-# --------------------------------------------------------------------------
 REFERENCE_PATH = Path(os.getenv("REFERENCE_PATH", "/app/reference/churn_clean.csv"))
 REPORTS_DIR = Path(os.getenv("REPORTS_DIR", "/app/reports"))
-WINDOW_DAYS = int(os.getenv("WINDOW_DAYS", "30"))              # prédictions analysées pour la dérive
-PERFORMANCE_DAYS = int(os.getenv("PERFORMANCE_DAYS", "180"))    # l'issue n'est connue que plus tard
+WINDOW_DAYS = int(os.getenv("WINDOW_DAYS", "30"))  # prédictions analysées pour la dérive
+PERFORMANCE_DAYS = int(os.getenv("PERFORMANCE_DAYS", "180")) # l'issue n'est connue que plus tard
 INTERVAL_SECONDS = int(os.getenv("INTERVAL_SECONDS", "3600"))
-MIN_ROWS = int(os.getenv("MIN_ROWS", "50"))                     # en dessous, la dérive n'a pas de sens
+MIN_ROWS = int(os.getenv("MIN_ROWS", "50"))  # en dessous, la dérive n'a pas de sens
 KEEP_REPORTS = int(os.getenv("KEEP_REPORTS", "48"))
 PORT = int(os.getenv("PORT", "8085"))
 
@@ -55,23 +54,19 @@ CATEGORICAL = {
     "PaperlessBilling": "paperless_billing",
     "OnlineSecurity": "online_security",
     "TechSupport": "tech_support",
-    "SeniorCitizen": "senior_citizen",
-}
-FEATURES = list(NUMERIC) + list(CATEGORICAL)
+    "SeniorCitizen": "senior_citizen"}
 
+FEATURES = list(NUMERIC) + list(CATEGORICAL)
 
 def db_connect() -> psycopg.Connection:
     # Paramètres passés séparément : le mot de passe n'est jamais assemblé dans une chaîne
     return psycopg.connect(
         host=os.getenv("DB_HOST", "postgres"), port=int(os.getenv("DB_PORT", "5432")),
         dbname=os.environ["DB_NAME"], user=os.environ["DB_USER"], password=os.environ["DB_PASSWORD"],
-        connect_timeout=10,
-    )
+        connect_timeout=10
+        )
 
-
-# --------------------------------------------------------------------------
-#  Métriques Prometheus
-# --------------------------------------------------------------------------
+# Métriques Prometheus
 LAST_RUN_TS = Gauge("attrition_monitoring_last_run_timestamp_seconds", "Fin du dernier calcul (epoch)")
 LAST_RUN_OK = Gauge("attrition_monitoring_last_run_success", "1 si le dernier calcul a réussi")
 CURRENT_ROWS = Gauge("attrition_current_rows", "Prédictions dans la fenêtre analysée")
@@ -92,17 +87,13 @@ LIVE_GAIN = Gauge("attrition_live_campaign_gain_euros", "Gain de campagne réell
 
 NAN = float("nan")
 
-
-# --------------------------------------------------------------------------
 #  Données
-# --------------------------------------------------------------------------
 def load_reference() -> pd.DataFrame:
     df = pd.read_csv(REFERENCE_PATH)
     missing = set(FEATURES + ["Churn"]) - set(df.columns)
     if missing:
         raise RuntimeError(f"Colonnes manquantes dans {REFERENCE_PATH.name} : {sorted(missing)}")
     return df
-
 
 def load_predictions(days: int, only_with_outcome: bool = False) -> pd.DataFrame:
     """Prédictions des `days` derniers jours, renommées comme les données d'entraînement."""
@@ -112,20 +103,18 @@ def load_predictions(days: int, only_with_outcome: bool = False) -> pd.DataFrame
     query = (
         f"SELECT {columns}, churn_probability, will_churn, outcome "  # noqa: S608
         f"FROM predictions WHERE created_at >= now() - make_interval(days => %s) {condition}"
-    )
+        )
     with db_connect() as conn, conn.cursor() as cur:
         cur.execute(query, (days,))
         df = pd.DataFrame(cur.fetchall(), columns=[c.name for c in cur.description])
+
     rename = {db: name for name, db in {**NUMERIC, **CATEGORICAL}.items()}
     df = df.rename(columns=rename)
     for column in NUMERIC:
         df[column] = df[column].astype(float)
     return df
 
-
-# --------------------------------------------------------------------------
 #  Calculs
-# --------------------------------------------------------------------------
 def prepare(df: pd.DataFrame) -> pd.DataFrame:
     """Mêmes types des deux côtés : nombres pour les variables numériques, texte pour les autres."""
     out = df[FEATURES].copy()
@@ -134,7 +123,6 @@ def prepare(df: pd.DataFrame) -> pd.DataFrame:
     for column in CATEGORICAL:
         out[column] = out[column].astype(str)
     return out
-
 
 def run_drift(reference: pd.DataFrame, current: pd.DataFrame) -> Path:
     definition = DataDefinition(numerical_columns=list(NUMERIC), categorical_columns=list(CATEGORICAL))
@@ -151,7 +139,6 @@ def run_drift(reference: pd.DataFrame, current: pd.DataFrame) -> Path:
     for old in sorted(REPORTS_DIR.glob("drift_*.html"))[:-KEEP_REPORTS]:
         old.unlink(missing_ok=True)
     return path
-
 
 def export_drift_values(result: dict) -> None:
     """Recopie les résultats d'Evidently dans les jauges Prometheus.
@@ -180,7 +167,6 @@ def export_drift_values(result: dict) -> None:
             FEATURE_DRIFT.labels(feature=column).set(float(value))
             FEATURE_DRIFTED.labels(feature=column).set(drifted)
 
-
 def live_performance(with_outcome: pd.DataFrame) -> dict:
     """Performance réelle : décision du modèle comparée à ce qui s'est vraiment passé."""
     if with_outcome.empty:
@@ -198,9 +184,8 @@ def live_performance(with_outcome: pd.DataFrame) -> dict:
         "recall": tp / (tp + fn) if tp + fn else NAN,
         "precision": tp / (tp + fp) if tp + fp else NAN,
         "accuracy": float((actual == predicted).mean()),
-        "gain": gain,
+        "gain": gain
     }
-
 
 def clear_drift() -> None:
     DRIFT_SHARE.set(NAN)
@@ -208,7 +193,6 @@ def clear_drift() -> None:
     for feature in FEATURES:
         FEATURE_DRIFT.labels(feature=feature).set(NAN)
         FEATURE_DRIFTED.labels(feature=feature).set(NAN)
-
 
 def run_once(reference: pd.DataFrame) -> None:
     current = load_predictions(WINDOW_DAYS)
@@ -236,7 +220,6 @@ def run_once(reference: pd.DataFrame) -> None:
     path = run_drift(reference, current)
     logger.info("Rapport %s (%d prédictions, %d issues connues).", path.name, len(current), perf["rows"])
 
-
 def loop() -> None:
     reference = load_reference()
     logger.info("Référence : %d clients (%s)", len(reference), REFERENCE_PATH.name)
@@ -250,10 +233,7 @@ def loop() -> None:
         LAST_RUN_TS.set(time.time())
         time.sleep(INTERVAL_SECONDS)
 
-
-# --------------------------------------------------------------------------
 #  Serveur HTTP : /metrics pour Prometheus, rapports HTML pour les humains
-# --------------------------------------------------------------------------
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/metrics":
@@ -287,13 +267,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
-        # Le client (souvent un contrôle de santé trop lent) a pu partir entre-temps : rien à faire
         with contextlib.suppress(BrokenPipeError, ConnectionResetError):
             self.wfile.write(body)
 
     def log_message(self, *args):  # pas une ligne de log à chaque lecture de Prometheus
         pass
-
 
 if __name__ == "__main__":
     np.seterr(all="ignore")

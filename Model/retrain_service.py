@@ -1,10 +1,9 @@
 """Service de réentraînement : déclenche les duels champion / challenger.
 
-Trois façons de lancer un réentraînement :
+Deux façons de lancer un réentraînement :
   1. à la demande du notifier, quand une alerte de dérive ou de baisse du recall se déclenche
      (POST /retrain avec le jeton TRAINER_TOKEN, réseau Docker interne uniquement) ;
-  2. automatiquement tous les RETRAIN_INTERVAL_DAYS jours (0 = jamais) ;
-  3. à la main : python retrain_service.py --once
+  2. à la main : python retrain_service.py --once
 
 Un seul réentraînement à la fois, et au plus un toutes les RETRAIN_MIN_HOURS heures :
 une alerte qui se répète ne doit pas lancer dix entraînements d'affilée.
@@ -34,7 +33,6 @@ TRAINER_TOKEN = os.getenv("TRAINER_TOKEN", "")
 NOTIFIER_URL = os.getenv("NOTIFIER_URL", "http://notifier:8090/notify")
 NOTIFIER_TOKEN = os.getenv("NOTIFIER_TOKEN", "")
 RETRAIN_TRIALS = int(os.getenv("RETRAIN_TRIALS", "20"))
-RETRAIN_INTERVAL_DAYS = float(os.getenv("RETRAIN_INTERVAL_DAYS", "0"))
 RETRAIN_MIN_HOURS = float(os.getenv("RETRAIN_MIN_HOURS", "24"))
 
 _lock = threading.Lock()
@@ -57,6 +55,7 @@ def notify(result: dict) -> None:
         NOTIFIER_URL, method="POST", data=json.dumps(result).encode(),
         headers={"Content-Type": "application/json", "X-Token": NOTIFIER_TOKEN},
     )
+
     try:
         with urllib.request.urlopen(request, timeout=10):  # noqa: S310 - URL interne fixe
             pass
@@ -89,14 +88,6 @@ def retrain(trigger: str, force: bool = False) -> str:
         return "terminé"
     finally:
         _lock.release()
-
-
-def scheduler() -> None:
-    if RETRAIN_INTERVAL_DAYS <= 0:
-        return
-    while True:
-        time.sleep(RETRAIN_INTERVAL_DAYS * 86400)
-        retrain("planifié")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -148,7 +139,5 @@ if __name__ == "__main__":
     if args.once:
         print(retrain("manuel", force=True))
     else:
-        threading.Thread(target=scheduler, daemon=True).start()
-        logger.info("Trainer prêt (port %d, réentraînement planifié : %s).", PORT,
-                    f"tous les {RETRAIN_INTERVAL_DAYS:g} jours" if RETRAIN_INTERVAL_DAYS > 0 else "non")
+        logger.info("Trainer prêt (port %d).", PORT)
         ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()  # noqa: S104 - écoute dans le conteneur

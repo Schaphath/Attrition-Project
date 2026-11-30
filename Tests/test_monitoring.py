@@ -86,21 +86,6 @@ class TestEmails:
         subject, _, _ = emails.retrain_email({**result, "promoted": False})
         assert "rejeté" in subject
 
-    def test_rapport_hebdomadaire(self, emails):
-        stats = {
-            "period": "du 20/11 au 27/11/2026",
-            "week": {"predictions": 120, "to_contact": 50, "outcomes": 30, "left": 9},
-            "model": {"drift_share": 0.2, "live_recall": 0.78, "live_precision": None},
-            "campaign": {"clients_contactes": 50, "cout_campagne": 3500, "gain_net_attendu": 8200.5},
-            "top_clients": [{"customer_id": "<b>CLI-1</b>", "churn_probability": 0.91, "monthly_charges": 99.0,
-                             "contract": "Month-to-month"}],
-            "firing_alerts": ["DeriveDesDonnees"],
-        }
-        subject, text, html = emails.weekly_report_email(stats)
-        assert "20/11" in subject
-        assert "91%" in html and "&lt;b&gt;CLI-1" in html
-        assert "8 200 €" in text
-
 
 # ==========================================================================
 #  Notifier : jeton et envoi SMTP

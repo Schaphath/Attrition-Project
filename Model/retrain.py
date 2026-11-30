@@ -63,13 +63,10 @@ DB_COLUMNS = {
     "internet_service": "InternetService", "online_security": "OnlineSecurity", "online_backup": "OnlineBackup",
     "device_protection": "DeviceProtection", "tech_support": "TechSupport", "streaming_tv": "StreamingTV",
     "streaming_movies": "StreamingMovies", "contract": "Contract", "paperless_billing": "PaperlessBilling",
-    "payment_method": "PaymentMethod", "monthly_charges": "MonthlyCharges", "total_charges": "TotalCharges",
+    "payment_method": "PaymentMethod", "monthly_charges": "MonthlyCharges", "total_charges": "TotalCharges"
 }
 
-
-# ==========================================================================
 #  Données
-# ==========================================================================
 def load_feedback(connect) -> pd.DataFrame:
     """Clients dont l'issue est connue, au format des données d'entraînement.
 
@@ -90,6 +87,7 @@ def load_feedback(connect) -> pd.DataFrame:
         df = pd.DataFrame(cur.fetchall(), columns=[c.name for c in cur.description])
     if df.empty:
         return pd.DataFrame(columns=MODEL_INPUT_COLUMNS + [TARGET])
+
     df = df.rename(columns=DB_COLUMNS)
     df[TARGET] = (df.pop("outcome") == "parti").astype(int)
     df["MonthlyCharges"] = df["MonthlyCharges"].astype(float)
@@ -120,10 +118,7 @@ def build_datasets(base: pd.DataFrame, feedback: pd.DataFrame) -> tuple[pd.DataF
     evaluation = pd.concat([base_test, fb_eval], ignore_index=True)
     return train, evaluation, len(fb_train)
 
-
-# ==========================================================================
 #  Évaluation et décision
-# ==========================================================================
 def evaluate(model, evaluation: pd.DataFrame, params: business.CampaignParams) -> dict:
     X, y = evaluation[MODEL_INPUT_COLUMNS], evaluation[TARGET].astype(int).to_numpy()
     proba = model.predict_proba(X)[:, 1]
@@ -131,16 +126,15 @@ def evaluate(model, evaluation: pd.DataFrame, params: business.CampaignParams) -
     recalls = [
         recall_score(y[mask], pred[mask], zero_division=0)
         for mask in ((X["gender"] == g).to_numpy() for g in ("Female", "Male"))
-    ]
+        ]
     return {
         "average_precision": float(average_precision_score(y, proba)),
         "roc_auc": float(roc_auc_score(y, proba)),
         "recall": float(recall_score(y, pred)),
         "brier": float(brier_score_loss(y, proba)),
         "gain": float(business.realized_profit(y, pred, X["MonthlyCharges"], params)),
-        "gender_recall_gap": float(abs(recalls[0] - recalls[1])),
+        "gender_recall_gap": float(abs(recalls[0] - recalls[1]))
     }
-
 
 def decide(champion: dict, challenger: dict) -> tuple[bool, list[str]]:
     """Applique les règles de promotion. Renvoie (promu ?, raisons lisibles)."""
@@ -174,9 +168,7 @@ def decide(champion: dict, challenger: dict) -> tuple[bool, list[str]]:
     return ok, reasons
 
 
-# ==========================================================================
 #  Orchestration
-# ==========================================================================
 def load_champion(models_dir: Path):
     """Charge le champion après avoir vérifié son empreinte (même contrôle que l'API)."""
     card = json.loads((models_dir / MODEL_CARD_FILENAME).read_text(encoding="utf-8"))
@@ -186,9 +178,7 @@ def load_champion(models_dir: Path):
         raise RuntimeError("L'empreinte du champion ne correspond pas à sa fiche : réentraînement annulé.")
     return joblib.load(path), card
 
-
 ARTIFACTS = (MODEL_FILENAME, EXPLAINER_FILENAME, MODEL_CARD_FILENAME)  # la fiche toujours en dernier
-
 
 def promote(candidate_dir: Path, models_dir: Path) -> Path:
     """Archive le champion actuel puis installe le challenger, en « tout ou rien ».
@@ -224,9 +214,8 @@ def promote(candidate_dir: Path, models_dir: Path) -> Path:
             tmp.unlink(missing_ok=True)
     return archive
 
-
-def run_retrain(connect, trigger: str = "manuel", n_trials: int = 20, models_dir: Path = MODELS_DIR,
-                use_mlflow: bool = True) -> dict:
+def run_retrain(connect, trigger: str = "manuel", n_trials: int = 20,
+                models_dir: Path = MODELS_DIR, use_mlflow: bool = True) -> dict:
     params = business.CampaignParams()
     base = load_training_data(CLEAN_DATA_PATH)
     feedback = load_feedback(connect)
@@ -255,8 +244,8 @@ def run_retrain(connect, trigger: str = "manuel", n_trials: int = 20, models_dir
             "n_eval": len(eval_df),
             "champion": {"model": champion_card.get("model"), "trained_at": champion_card.get("trained_at"),
                          **{k: round(v, 4) for k, v in champion.items()}},
-            "challenger": {"model": outputs["metadata"]["model"], **{k: round(v, 4) for k, v in challenger.items()}},
-        }
+            "challenger": {"model": outputs["metadata"]["model"], **{k: round(v, 4) for k, v in challenger.items()}}
+            }
         if promoted:
             result["archive"] = str(promote(candidate_dir, models_dir))
 
@@ -265,6 +254,7 @@ def run_retrain(connect, trigger: str = "manuel", n_trials: int = 20, models_dir
             tags = {"trigger": trigger, "role": "champion" if promoted else "challenger"}
             result["mlflow_version"] = log_to_mlflow(outputs, CLEAN_DATA_PATH, train_df, extra_tags=tags,
                                                      alias="champion" if promoted else "challenger")
+
         except Exception as error:  # le suivi ne doit jamais faire échouer la décision
             print(f"/!\\ MLflow indisponible : {type(error).__name__}")
 
