@@ -3,7 +3,7 @@
 # Construction (depuis la racine du projet) :
 # docker build -f Monitoring/notifier/Dockerfile -t attrition-notifier .
 
-FROM python:3.12.12-slim-bookworm AS builder
+FROM python:3.12.16-slim-bookworm AS builder
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
@@ -15,7 +15,7 @@ RUN python -m venv "$VIRTUAL_ENV" && pip install --upgrade pip
 COPY Monitoring/notifier/requirements_notifier.txt /tmp/requirements.txt
 RUN pip install -r /tmp/requirements.txt
 
-FROM python:3.12.12-slim-bookworm AS runtime
+FROM python:3.12.16-slim-bookworm AS runtime
 
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="attrition-notifier" \
