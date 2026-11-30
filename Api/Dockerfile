@@ -9,7 +9,7 @@
 #  Étape 1 : installation des dépendances dans un environnement virtuel.
 #  Cette étape n'est pas gardée dans l'image finale (plus légère, sans outils de build).
 # --------------------------------------------------------------------------
-FROM python:3.12.12-slim-bookworm AS builder
+FROM python:3.12.16-slim-bookworm AS builder
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -25,7 +25,7 @@ RUN pip install -r /tmp/requirements_api.txt
 # --------------------------------------------------------------------------
 #  Étape 2 : image d'exécution
 # --------------------------------------------------------------------------
-FROM python:3.12.12-slim-bookworm AS runtime
+FROM python:3.12.16-slim-bookworm AS runtime
 
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="attrition-api" \
