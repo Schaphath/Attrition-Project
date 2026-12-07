@@ -1,6 +1,6 @@
 # Versions exactes pour une construction reproductible.
 evidently==0.7.23 # rapports de dérive (HTML + valeurs exportées vers Prometheus)
-prometheus-client==0.23.1 # expose /metrics
-psycopg[binary]==3.2.12 # lecture de la table predictions (PostgreSQL)
-pandas==2.2.3 # evidently 0.7 ne fonctionne pas avec pandas 3
-numpy==2.4.6
+prometheus-client==0.26.0 # expose /metrics
+psycopg[binary]==3.3.9 # lecture de la table predictions (PostgreSQL)
+pandas==2.3.3 # evidently 0.7 ne fonctionne pas avec pandas 3
+numpy==2.5.5
