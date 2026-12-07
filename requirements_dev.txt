@@ -1,9 +1,9 @@
 # Outils de développement : tests, qualité du code, versionnage des données.
 # Jamais installés dans les images Docker.
-pytest==9.1.1
-pytest-cov==7.0.0
-ruff==0.17.5
-pre-commit==4.4.0
+pytest==9.2.0
+pytest-cov==7.1.0
+ruff==0.17.6
+pre-commit==4.7.0
 dvc[s3]==3.67.1
-httpx==0.28.1   # requis par le TestClient de FastAPI
+httpx==0.29.0   # requis par le TestClient de FastAPI
 pyyaml==6.0.4   # lecture des règles d'alerte dans les tests
