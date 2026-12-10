@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # Image du trainer : réentraînement champion / challenger et interface MLflow.
 # Construction (depuis la racine du projet) :
-#   docker build -f Model/Dockerfile -t attrition-trainer .
+# docker build -f Model/Dockerfile -t attrition-trainer .
 
 FROM python:3.12.12-slim-bookworm AS builder
 

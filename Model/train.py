@@ -133,19 +133,17 @@ def build_candidates() -> dict[str, Pipeline]:
     models = {
         "Logistic Regression": LogisticRegression(C=1.0, max_iter=2000),
         "Random Forest": RandomForestClassifier(
-            n_estimators=300, max_depth=8, min_samples_leaf=5, random_state=RANDOM_STATE, n_jobs=1
-        ),
+            n_estimators=300, max_depth=8, min_samples_leaf=5,
+            random_state=RANDOM_STATE, n_jobs=1),
         "XGBoost": XGBClassifier(
             n_estimators=300, learning_rate=0.05, max_depth=3, subsample=0.9,
-            eval_metric="logloss", random_state=RANDOM_STATE, n_jobs=1,
-        ),
+            eval_metric="logloss", random_state=RANDOM_STATE, n_jobs=1),
         "LightGBM": LGBMClassifier(
             n_estimators=300, learning_rate=0.05, num_leaves=15, random_state=RANDOM_STATE,
-            n_jobs=1, verbose=-1,
-        ),
+            n_jobs=1, verbose=-1),
         "Hist Gradient Boosting": HistGradientBoostingClassifier(
-            learning_rate=0.05, max_iter=300, max_depth=4, random_state=RANDOM_STATE
-        ),
+            learning_rate=0.05, max_iter=300, max_depth=4,
+            random_state=RANDOM_STATE),
         "Naive Bayes": GaussianNB()
     }
     return {name: make_pipeline(model) for name, model in models.items()}
@@ -539,7 +537,8 @@ def train_model(df: pd.DataFrame, n_trials: int = 40, params: business.CampaignP
 
     # FixedThresholdClassifier garde predict_proba : l'API récupère à la fois la
     # probabilité et la décision, sans avoir à connaître le seuil.
-    final_model = FixedThresholdClassifier(calibrated, threshold=threshold, response_method="predict_proba")
+    final_model = FixedThresholdClassifier(calibrated, threshold=threshold,
+                                           response_method="predict_proba")
     final_model.fit(X_train, y_train)
 
     # Modèle non calibré : sert à mesurer l'apport de la calibration et à calculer les explications SHAP
@@ -566,18 +565,18 @@ def train_model(df: pd.DataFrame, n_trials: int = 40, params: business.CampaignP
         "brier_avant_calibration": brier_score_loss(y_test, proba_raw),
         "log_loss": log_loss(y_test, proba_final),
         "lift_top10": top_decile_lift(y_test, proba_final),
-        "taux_contact": float(y_pred.mean())
-        }
+        "taux_contact": float(y_pred.mean())}
+
     business_metrics = {
         "gain_campagne_modele": round(profit_model, 2),
         "gain_contacter_tout_le_monde": round(profit_everyone, 2),
         "gain_regle_individuelle": round(profit_individual, 2),
         "gain_supplementaire_vs_tout_le_monde": round(profit_model - profit_everyone, 2),
         "gain_par_client_test": round(profit_model / len(y_test), 2),
-        "n_clients_test": int(len(y_test))
-        }
+        "n_clients_test": int(len(y_test))}
 
-    report = classification_report(y_test, y_pred, target_names=["Reste (0)", "Part (1)"], digits=3)
+    report = classification_report(y_test, y_pred, target_names=["Reste (0)",
+                                                                 "Part (1)"], digits=3)
     print(report)
 
     for name, value in test_metrics.items():
@@ -616,6 +615,7 @@ def train_model(df: pd.DataFrame, n_trials: int = 40, params: business.CampaignP
     figures = build_figures(results_df, cm, y_test, proba_raw, proba_final,
                             curve, threshold, profit_everyone, model_name, calib_method, fairness,
                             (sizes, train_scores.mean(axis=1), val_scores.mean(axis=1)))
+
     shap_figures, shap_top = build_shap_figures(explainer_pipeline, X_train, X_test)
     figures.update(shap_figures)
 
@@ -647,7 +647,8 @@ def train_model(df: pd.DataFrame, n_trials: int = 40, params: business.CampaignP
         }
 
     if save:
-        save_artifacts(final_model, explainer_pipeline, X_train, metadata, Path(output_dir))
+        save_artifacts(final_model, explainer_pipeline,
+                       X_train, metadata, Path(output_dir))
 
     return {
         "model": final_model,
@@ -695,8 +696,8 @@ def git_commit() -> str:
     except (OSError, subprocess.CalledProcessError):
         return "inconnu"
 
-def log_to_mlflow(outputs: dict, data_path: Path, df: pd.DataFrame, extra_tags: dict | None = None,
-                  alias: str | None = None) -> str | None:
+def log_to_mlflow(outputs: dict, data_path: Path, df: pd.DataFrame,
+                  extra_tags: dict | None = None, alias: str | None = None) -> str | None:
     """Trace l'expérience : paramètres, métriques, figures, empreinte des données et modèle.
 
     Chaque entraînement crée aussi une nouvelle version du modèle « attrition » dans
@@ -730,8 +731,8 @@ def log_to_mlflow(outputs: dict, data_path: Path, df: pd.DataFrame, extra_tags: 
             "data_sha256": file_sha256(data_path) if data_path.exists() else "construit en mémoire",
             "sklearn_version": meta["sklearn_version"],
             "quality_gates_passed": str(meta["quality_gates_passed"]),
-            **(extra_tags or {})
-            })
+            **(extra_tags or {})})
+
         mlflow.log_params({
             "model": meta["model"],
             "calibration": meta["calibration"],
@@ -739,8 +740,8 @@ def log_to_mlflow(outputs: dict, data_path: Path, df: pd.DataFrame, extra_tags: 
             "test_size": TEST_SIZE,
             "random_state": RANDOM_STATE,
             **{f"campaign_{k}": v for k, v in meta["campaign_params"].items()},
-            **{f"hp_{k}": v for k, v in meta["hyperparameters"].items()}
-            })
+            **{f"hp_{k}": v for k, v in meta["hyperparameters"].items()}})
+
         mlflow.log_metrics({f"test_{k}": v for k, v in meta["test_metrics"].items()})
         mlflow.log_metrics({k: v for k, v in meta["business_metrics"].items() if isinstance(v, int | float)})
 
@@ -748,7 +749,8 @@ def log_to_mlflow(outputs: dict, data_path: Path, df: pd.DataFrame, extra_tags: 
             prefix = "cv_" + row.Model.lower().replace(" ", "_")
             mlflow.log_metrics({f"{prefix}_auc_pr": row.AUC_PR, f"{prefix}_auc_roc": row.AUC_ROC})
 
-        mlflow.log_input(mlflow.data.from_pandas(df, source=str(data_path), targets=TARGET), context="training")
+        mlflow.log_input(mlflow.data.from_pandas(df, source=str(data_path),
+                                                 targets=TARGET), context="training")
 
         for name, fig in outputs["figures"].items():
             mlflow.log_figure(fig, f"figures/{name}")

@@ -49,7 +49,7 @@ from attrition.schema import MODEL_INPUT_COLUMNS, validate_clients
 # Le challenger doit gagner au moins 0,5 point d'AUC-PR : en dessous, l'écart peut
 # n'être que du hasard, et changer de modèle a toujours un coût (vérifications, déploiement).
 MIN_AUC_PR_IMPROVEMENT = 0.005
-# Et il ne doit pas faire perdre plus de 2 % du gain de la campagne
+# Et il ne doit pas faire perdre plus de 2% du gain de la campagne
 MAX_GAIN_LOSS = 0.02
 # Écart de recall toléré entre hommes et femmes (même règle que les tests du modèle)
 MAX_GENDER_RECALL_GAP = 0.10
@@ -106,14 +106,16 @@ def build_datasets(base: pd.DataFrame, feedback: pd.DataFrame) -> tuple[pd.DataF
     """
     base = base[MODEL_INPUT_COLUMNS + [TARGET]]
     base_train, base_test = train_test_split(
-        base, test_size=TEST_SIZE, random_state=RANDOM_STATE, stratify=base[TARGET]
-    )
+        base, test_size=TEST_SIZE, random_state=RANDOM_STATE, stratify=base[TARGET])
+
     fb_train, fb_eval = feedback, feedback.iloc[0:0]
     counts = feedback[TARGET].value_counts()
+
     if len(feedback) >= 20 and len(counts) == 2 and counts.min() >= 5:
         fb_train, fb_eval = train_test_split(
-            feedback, test_size=FEEDBACK_EVAL_SHARE, random_state=RANDOM_STATE, stratify=feedback[TARGET]
-        )
+            feedback, test_size=FEEDBACK_EVAL_SHARE,
+            random_state=RANDOM_STATE, stratify=feedback[TARGET])
+
     train = pd.concat([base_train, fb_train], ignore_index=True)
     evaluation = pd.concat([base_test, fb_eval], ignore_index=True)
     return train, evaluation, len(fb_train)
@@ -133,8 +135,7 @@ def evaluate(model, evaluation: pd.DataFrame, params: business.CampaignParams) -
         "recall": float(recall_score(y, pred)),
         "brier": float(brier_score_loss(y, proba)),
         "gain": float(business.realized_profit(y, pred, X["MonthlyCharges"], params)),
-        "gender_recall_gap": float(abs(recalls[0] - recalls[1]))
-    }
+        "gender_recall_gap": float(abs(recalls[0] - recalls[1]))}
 
 def decide(champion: dict, challenger: dict) -> tuple[bool, list[str]]:
     """Applique les règles de promotion. Renvoie (promu ?, raisons lisibles)."""

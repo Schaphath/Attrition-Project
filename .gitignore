@@ -27,6 +27,9 @@ mlflow.db
 mlruns/
 mlartifacts/
 
+# --- Figures générées par Model/train.py (les README utilisent docs/assets/figures) ---
+Image_models/
+
 # --- Données : versionnées avec DVC, pas avec git (voir Data.dvc) ---
 /Data
 

@@ -26,6 +26,7 @@ from retrain import run_retrain
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO").upper(),
                     format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+
 logger = logging.getLogger("attrition_trainer")
 
 PORT = int(os.getenv("PORT", "8095"))
@@ -38,14 +39,11 @@ RETRAIN_MIN_HOURS = float(os.getenv("RETRAIN_MIN_HOURS", "24"))
 _lock = threading.Lock()
 _last_run = 0.0
 
-
 def connect() -> psycopg.Connection:
     return psycopg.connect(
         host=os.getenv("DB_HOST", "postgres"), port=int(os.getenv("DB_PORT", "5432")),
         dbname=os.environ["DB_NAME"], user=os.environ["DB_USER"], password=os.environ["DB_PASSWORD"],
-        connect_timeout=10,
-    )
-
+        connect_timeout=10)
 
 def notify(result: dict) -> None:
     if not NOTIFIER_TOKEN:
@@ -53,15 +51,13 @@ def notify(result: dict) -> None:
         return
     request = urllib.request.Request(  # noqa: S310 - URL interne fixe (http)
         NOTIFIER_URL, method="POST", data=json.dumps(result).encode(),
-        headers={"Content-Type": "application/json", "X-Token": NOTIFIER_TOKEN},
-    )
+        headers={"Content-Type": "application/json", "X-Token": NOTIFIER_TOKEN})
 
     try:
         with urllib.request.urlopen(request, timeout=10):  # noqa: S310 - URL interne fixe
             pass
     except OSError as error:
         logger.error("Notifier injoignable : %s", type(error).__name__)
-
 
 def retrain(trigger: str, force: bool = False) -> str:
     """Lance un duel si aucun n'est en cours et si le dernier est assez ancien."""
@@ -88,7 +84,6 @@ def retrain(trigger: str, force: bool = False) -> str:
         return "terminé"
     finally:
         _lock.release()
-
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
@@ -129,7 +124,6 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, *args):
         pass
-
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Service de réentraînement champion / challenger.")
