@@ -1,15 +1,7 @@
-"""Ce qu'est un client valide.
+"""Définition d'un client valide, partagée par l'entraînement, l'API et l'import CSV.
 
-Toutes les règles sont écrites une seule fois, ici, puis réutilisées par :
-  - l'entraînement, pour vérifier les données avant d'apprendre quoi que ce soit ;
-  - l'API, pour refuser une requête incohérente avant qu'elle n'atteigne le modèle ;
-  - l'interface, pour signaler la ligne fautive d'un fichier CSV importé.
-
-On distingue deux niveaux de contrôle :
-  1. chaque colonne prise seule (type, modalités autorisées, bornes) ;
-  2. la cohérence entre colonnes. Par exemple, un client sans internet ne peut pas
-     avoir souscrit à la sécurité en ligne. Ce genre d'erreur passe inaperçu avec
-     une validation colonne par colonne, mais fausse complètement la prédiction.
+Deux niveaux : chaque colonne (type, modalités, bornes) puis la cohérence entre colonnes
+(ex. pas de sécurité en ligne sans internet).
 """
 
 # Packages

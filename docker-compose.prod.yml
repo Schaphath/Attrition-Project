@@ -2,7 +2,7 @@
 #  Attrition : déploiement à partir des images publiées sur Docker Hub,
 #  sans le code source.
 #
-#  Fichiers nécessaires sur le serveur : ce fichier, le dossier Database/ et un .env.
+#  Fichiers nécessaires sur le serveur : ce fichier, le dossier database/ et un .env.
 #    docker compose -f docker-compose.prod.yml up -d
 #  Avec le monitoring :
 #    docker compose -f docker-compose.prod.yml -f docker-compose.monitoring.yml up -d

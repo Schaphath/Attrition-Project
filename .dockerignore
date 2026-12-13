@@ -11,6 +11,7 @@
 .vscode
 .idea
 .dvc
+.dvcignore
 Suivi/
 
 # Python et outils
@@ -27,17 +28,15 @@ venv/
 mlflow.db
 mlruns/
 mlartifacts/
-Tests_results/
+tests_results/
 *.log
 
 # Dossiers qui ne servent à aucune image (les données sont montées en volume au besoin)
-Data/
-Notebook/
-Image_models/
-Tests/
-Demo/
-Load/
+data/
+notebooks/
+reports/
+tests/
+demo/
 docs/
-Presentation/
 *.md
 docker-compose*.yml

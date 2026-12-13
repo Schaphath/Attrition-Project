@@ -1,16 +1,6 @@
-"""Traduire une explication du modèle en langage de conseiller clientèle.
+"""Traduit les facteurs SHAP en langage de conseiller : variable d'origine + action de rétention.
 
-SHAP dit « la colonne Contract_Month-to-month pousse le score vers le haut ».
-Un conseiller a besoin d'entendre « son contrat sans engagement augmente le
-risque : proposez-lui un engagement d'un an avec une remise ».
-
-Ce module fait cette traduction en deux temps :
-  1. regrouper les colonnes techniques par variable d'origine (les colonnes
-     Contract_One year, Contract_Two year… redeviennent « Contrat ») ;
-  2. associer à chaque facteur de risque une action de rétention concrète.
-
-Les règles sont volontairement simples et lisibles : c'est au métier de les
-faire évoluer, pas au modèle.
+Ex. Contract_Month-to-month -> « contrat sans engagement : proposer un engagement d'un an ».
 """
 
 from dataclasses import dataclass
@@ -44,7 +34,7 @@ PROTECTION_OPTIONS = {
     "OnlineSecurity": "la sécurité en ligne",
     "TechSupport": "le support technique",
     "OnlineBackup": "la sauvegarde en ligne",
-    "DeviceProtection": "la protection de l'appareil",
+    "DeviceProtection": "la protection de l'appareil"
 }
 
 

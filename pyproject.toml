@@ -1,12 +1,5 @@
-# Configuration du projet.
-#
-# Le dossier attrition/ est un petit paquet Python partagé : l'entraînement, l'API,
-# l'interface et le monitoring importent tous le même code pour décrire un client,
-# préparer les variables et calculer la rentabilité. Une seule source de vérité,
-# donc aucun risque que l'API prépare les données autrement que l'entraînement.
-#
-# Installation en local (dans l'environnement virtuel) :
-#   pip install -e .
+# Paquet partagé `attrition` : schéma client, variables et calcul de gain, communs à l'entraînement,
+# l'API, l'interface et la surveillance. Installation locale : pip install -e .
 
 [build-system]
 requires = ["setuptools>=75"]
@@ -36,7 +29,7 @@ packages = ["attrition"]
 #  Tests
 # --------------------------------------------------------------------------
 [tool.pytest.ini_options]
-testpaths = ["Tests"]
+testpaths = ["tests"]
 addopts = "-ra"
 filterwarnings = [
     # Avertissements internes aux bibliothèques, sans rapport avec notre code
@@ -51,7 +44,7 @@ filterwarnings = [
 [tool.ruff]
 line-length = 120
 target-version = "py312"
-extend-exclude = ["Notebook", "Data", "Suivi"]
+extend-exclude = ["notebooks", "data", "Suivi"]
 
 [tool.ruff.lint]
 # E/F : erreurs de base, I : ordre des imports, B : pièges courants,
@@ -62,6 +55,5 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-# matplotlib.use("Agg") doit être appelé avant d'importer pyplot.
-# git rev-parse est lancé avec une commande fixe, sans entrée utilisateur.
-"Model/train.py" = ["E402", "S603", "S607"]
+# matplotlib.use("Agg") doit précéder l'import de pyplot
+"training/figures.py" = ["E402"]

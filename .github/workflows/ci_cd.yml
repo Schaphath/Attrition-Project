@@ -1,6 +1,6 @@
 # =============================================================================
 #  Pipeline CI/CD Attrition
-#    1. qualité   : lint, 137 tests (dont une vraie base PostgreSQL), configuration compose
+#    1. qualité   : données et modèle via DVC (DagsHub), lint, tests, configuration compose
 #    2. images    : construction, scan de sécurité Trivy, test de démarrage (5 images)
 #    3. publication sur Docker Hub (amd64 + arm64), seulement si tout est vert
 # =============================================================================
@@ -26,10 +26,7 @@ concurrency:
 
 env:
   PYTHON_VERSION: "3.12"
-  # Jeu de données public (IBM) utilisé si DVC n'est pas configuré, avec son empreinte :
-  # un fichier modifié en chemin ferait échouer la CI au lieu d'entraîner les tests sur de fausses données.
-  TELCO_URL: https://raw.githubusercontent.com/IBM/telco-customer-churn-on-icp4d/master/data/Telco-Customer-Churn.csv
-  TELCO_SHA256: 16320c9c1ec72448db59aa0a26a0b95401046bef5d02fd3aeb906448e3055e91
+  DVC_VERSION: "3.67.1"
 
 jobs:
   # ---------------------------------------------------------------------------
@@ -66,61 +63,51 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
           cache-dependency-path: |
-            Api/requirements_api.txt
-            Model/requirements_train.txt
-            Interface/requirements_interface.txt
+            api/requirements_api.txt
+            training/requirements_train.txt
+            interface/requirements_interface.txt
             requirements_dev.txt
 
       - name: Installation des dépendances
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r Api/requirements_api.txt -r Model/requirements_train.txt \
-            -r Interface/requirements_interface.txt -r requirements_dev.txt
+          python -m pip install -r api/requirements_api.txt -r training/requirements_train.txt \
+            -r interface/requirements_interface.txt -r requirements_dev.txt
           python -m pip install --no-deps -e .
 
-      # Les données sont versionnées avec DVC. Si le stockage distant (DagsHub) est déclaré dans
-      # .dvc/config ET que le jeton est dans les secrets du dépôt, on l'utilise ; sinon on télécharge
-      # le jeu public et on vérifie son empreinte avant de s'en servir.
-      - name: Récupération des données
+      # Données, modèle et figures de ce commit (dvc.lock), depuis DagsHub
+      - name: Récupération des données et du modèle (DVC)
         env:
           DAGSHUB_TOKEN: ${{ secrets.DAGSHUB_TOKEN }}
         run: |
-          if [ -n "$DAGSHUB_TOKEN" ] && dvc remote list | grep -q "^origin"; then
-            dvc remote modify origin --local access_key_id "$DAGSHUB_TOKEN"
-            dvc remote modify origin --local secret_access_key "$DAGSHUB_TOKEN"
-            dvc pull
-          else
-            mkdir -p Data/raw Data/process
-            curl -sSfL --max-time 60 -o Data/raw/Telco-Customer-Churn.csv "$TELCO_URL"
-            echo "$TELCO_SHA256  Data/raw/Telco-Customer-Churn.csv" | sha256sum --check
-            python -c "import pandas as pd; from attrition.config import RAW_DATA_PATH, CLEAN_DATA_PATH; \
-              from attrition.features import clean_raw_data; \
-              clean_raw_data(pd.read_csv(RAW_DATA_PATH)).to_csv(CLEAN_DATA_PATH, index=False)"
-          fi
+          [ -n "$DAGSHUB_TOKEN" ] || { echo "::error::Secret DAGSHUB_TOKEN manquant"; exit 1; }
+          dvc remote modify origin --local access_key_id "$DAGSHUB_TOKEN"
+          dvc remote modify origin --local secret_access_key "$DAGSHUB_TOKEN"
+          dvc pull
 
       - name: Schéma de la base de test
-        run: PGPASSWORD="$DB_PASSWORD" psql -h 127.0.0.1 -U attrition -d attrition -v ON_ERROR_STOP=1 -f Database/schema.sql
+        run: PGPASSWORD="$DB_PASSWORD" psql -h 127.0.0.1 -U attrition -d attrition -v ON_ERROR_STOP=1 -f database/schema.sql
 
       - name: Lint (ruff)
         run: ruff check . --output-format github
 
       - name: Tests et couverture
         run: |
-          mkdir -p Tests_results
-          pytest -v --cov=attrition --cov=Api --cov=Interface --cov=Model --cov=Monitoring \
-            --cov-report=term --cov-report=xml:Tests_results/coverage.xml \
-            --junitxml=Tests_results/junit.xml | tee Tests_results/pytest.txt
+          mkdir -p tests_results
+          pytest -v --cov=attrition --cov=api --cov=interface --cov=training --cov=monitoring \
+            --cov-report=term --cov-report=xml:tests_results/coverage.xml \
+            --junitxml=tests_results/junit.xml | tee tests_results/pytest.txt
 
       - name: Résumé des tests
         if: always()
         run: |
           {
             echo "## Tests"
-            grep -E "passed|failed" Tests_results/pytest.txt | tail -1 || true
+            grep -E "passed|failed" tests_results/pytest.txt | tail -1 || true
             echo ""
             echo "## Couverture"
             echo '```'
-            grep -E "^TOTAL|^Name|^-" Tests_results/pytest.txt | tail -3 || true
+            grep -E "^TOTAL|^Name|^-" tests_results/pytest.txt | tail -3 || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -129,7 +116,7 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: tests
-          path: Tests_results/
+          path: tests_results/
           retention-days: 14
 
       # Les quatre combinaisons de fichiers compose, avec les valeurs de .env.example
@@ -154,16 +141,25 @@ jobs:
       fail-fast: false          # une image en échec n'empêche pas de tester les autres
       matrix:
         include:
-          - {name: api, image: attrition-api, dockerfile: Api/Dockerfile}
-          - {name: interface, image: attrition-app, dockerfile: Interface/Dockerfile}
-          - {name: evidently, image: attrition-evidently, dockerfile: Monitoring/evidently/Dockerfile}
-          - {name: notifier, image: attrition-notifier, dockerfile: Monitoring/notifier/Dockerfile}
-          - {name: trainer, image: attrition-trainer, dockerfile: Model/Dockerfile}
+          - {name: api, image: attrition-api, dockerfile: api/Dockerfile}
+          - {name: interface, image: attrition-app, dockerfile: interface/Dockerfile}
+          - {name: evidently, image: attrition-evidently, dockerfile: monitoring/evidently/Dockerfile}
+          - {name: notifier, image: attrition-notifier, dockerfile: monitoring/notifier/Dockerfile}
+          - {name: trainer, image: attrition-trainer, dockerfile: training/Dockerfile}
     env:
       IMAGE_REF: ${{ matrix.image }}:ci-${{ github.sha }}
     steps:
       - name: Récupération du code
         uses: actions/checkout@v6
+
+      - name: Récupération du modèle (DVC)
+        env:
+          DAGSHUB_TOKEN: ${{ secrets.DAGSHUB_TOKEN }}
+        run: |
+          pip install "dvc[s3]==$DVC_VERSION"
+          dvc remote modify origin --local access_key_id "$DAGSHUB_TOKEN"
+          dvc remote modify origin --local secret_access_key "$DAGSHUB_TOKEN"
+          dvc pull models/attrition_pipeline.joblib models/attrition_explainer.joblib
 
       - name: Installation de Buildx
         uses: docker/setup-buildx-action@v4
@@ -246,14 +242,23 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: api, image: attrition-api, dockerfile: Api/Dockerfile}
-          - {name: interface, image: attrition-app, dockerfile: Interface/Dockerfile}
-          - {name: evidently, image: attrition-evidently, dockerfile: Monitoring/evidently/Dockerfile}
-          - {name: notifier, image: attrition-notifier, dockerfile: Monitoring/notifier/Dockerfile}
-          - {name: trainer, image: attrition-trainer, dockerfile: Model/Dockerfile}
+          - {name: api, image: attrition-api, dockerfile: api/Dockerfile}
+          - {name: interface, image: attrition-app, dockerfile: interface/Dockerfile}
+          - {name: evidently, image: attrition-evidently, dockerfile: monitoring/evidently/Dockerfile}
+          - {name: notifier, image: attrition-notifier, dockerfile: monitoring/notifier/Dockerfile}
+          - {name: trainer, image: attrition-trainer, dockerfile: training/Dockerfile}
     steps:
       - name: Récupération du code
         uses: actions/checkout@v6
+
+      - name: Récupération du modèle (DVC)
+        env:
+          DAGSHUB_TOKEN: ${{ secrets.DAGSHUB_TOKEN }}
+        run: |
+          pip install "dvc[s3]==$DVC_VERSION"
+          dvc remote modify origin --local access_key_id "$DAGSHUB_TOKEN"
+          dvc remote modify origin --local secret_access_key "$DAGSHUB_TOKEN"
+          dvc pull models/attrition_pipeline.joblib models/attrition_explainer.joblib
 
       # Émulation ARM : images compatibles avec les Mac Apple Silicon et les serveurs ARM
       - name: Installation de QEMU

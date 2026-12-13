@@ -1,22 +1,7 @@
-"""Combien rapporte une campagne de rétention ?
+"""Économie de la campagne de rétention, qui fixe le seuil de décision.
 
-C'est la question que pose un directeur commercial, et c'est elle qui doit guider
-le choix du seuil de décision, plutôt qu'une métrique abstraite.
-
-Le raisonnement, volontairement simple pour rester explicable :
-
-  - Contacter un client coûte `offer_cost` (remise, appel du conseiller…),
-    qu'il comptait partir ou non.
-  - Si le client allait partir, l'offre le retient avec une probabilité
-    `acceptance_rate`. On sauve alors sa valeur sur la période :
-    `horizon_months` × sa facture mensuelle.
-  - Un client qu'on ne contacte pas ne coûte ni ne rapporte rien de plus.
-
-Gain d'un client contacté = (1 s'il partait, 0 sinon) × acceptation × valeur − coût.
-
-Les valeurs par défaut sont des hypothèses réalistes pour un opérateur télécom.
-Elles sont modifiables partout (interface, configuration) : l'important est que
-le raisonnement soit transparent, pas que ces chiffres soient exacts.
+Gain d'un client contacté = (1 s'il partait) × acceptance_rate × horizon_months × facture − offer_cost.
+Un client non contacté ne coûte ni ne rapporte rien. Hypothèses par défaut modifiables (CampaignParams).
 """
 
 from dataclasses import asdict, dataclass

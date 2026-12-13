@@ -1,16 +1,7 @@
-"""Préparation des données : du fichier brut aux variables que le modèle comprend.
+"""Du fichier brut aux variables du modèle.
 
-Deux étapes bien séparées :
-
-1. `clean_raw_data` : nettoyage ponctuel du fichier d'origine (valeurs vides,
-   cible en 0/1). Elle ne sert qu'avant l'entraînement.
-
-2. `FeatureEngineer` + `build_preprocessor` : les transformations qui doivent être
-   rejouées à l'identique sur chaque nouveau client. Elles sont donc rangées DANS
-   le pipeline scikit-learn sauvegardé avec le modèle. L'API reçoit un client tel
-   qu'on le décrirait au téléphone (« contrat mensuel, fibre optique… ») et le
-   pipeline se charge du reste : impossible d'oublier une étape ou de la faire
-   différemment de l'entraînement.
+clean_raw_data : nettoyage unique du fichier Telco (étape DVC prepare).
+FeatureEngineer + build_preprocessor : rejoués à l'identique dans le pipeline sauvegardé, donc par l'API.
 """
 
 import numpy as np
@@ -124,7 +115,7 @@ def build_preprocessor() -> ColumnTransformer:
         [
             ("categories", encoder, categorical),
             ("numeric", StandardScaler(), numeric),
-            ("binary", "passthrough", passthrough),
+            ("binary", "passthrough", passthrough)
         ],
         remainder="drop",
         verbose_feature_names_out=False,

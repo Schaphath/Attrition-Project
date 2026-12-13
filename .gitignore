@@ -22,29 +22,25 @@ htmlcov/
 .vscode/
 .idea/
 
-# --- MLflow : la base et les artefacts restent en local ---
+# --- MLflow local (le suivi officiel est sur DagsHub) ---
 mlflow.db
 mlruns/
 mlartifacts/
 
-# --- Figures générées par Model/train.py (les README utilisent docs/assets/figures) ---
-Image_models/
-
-# --- Données : versionnées avec DVC, pas avec git (voir Data.dvc) ---
-/Data
+# Données, modèles et figures : suivis par DVC (dvc.yaml, data/raw.dvc), qui écrit ses propres .gitignore
 
 # --- Notes de travail internes (reprise du projet), gardées en local ---
 Suivi/
 
 # --- Divers ---
-Tests_results/
+tests_results/
 *.log
 .DS_Store
 Thumbs.db
 desktop.ini
 
-# --- Anciens champions archivés par le réentraînement (gardés en local) ---
-Save_models/archive/
+# --- Anciens champions archivés par le réentraînement (le registre MLflow garde l'historique) ---
+models/archive/
 
 # --- Site de documentation construit en local ---
 site/

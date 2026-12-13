@@ -1,0 +1,11 @@
+outs:
+- md5: cdf38433844d29de8ccc7d586be1b612.dir
+  size: 977501
+  nfiles: 1
+  hash: md5
+  path: raw
+  desc: Telco Customer Churn (IBM), 7 043 clients, fichier d'origine non modifié
+  meta:
+    source:
+      https://github.com/IBM/telco-customer-churn-on-icp4d/blob/master/data/Telco-Customer-Churn.csv
+    sha256: 16320c9c1ec72448db59aa0a26a0b95401046bef5d02fd3aeb906448e3055e91

@@ -46,7 +46,7 @@ services:
       POSTGRES_DB: ${DB_NAME:?DB_NAME doit être défini dans .env}
       POSTGRES_USER: ${DB_USER:?DB_USER doit être défini dans .env}
       POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD doit être défini dans .env}
-      # Utilisateur en lecture seule créé au premier démarrage (Database/02_monitoring_user.sh)
+      # Utilisateur en lecture seule créé au premier démarrage (database/02_monitoring_user.sh)
       MONITORING_DB_USER: ${MONITORING_DB_USER:-attrition_monitoring}
       MONITORING_DB_PASSWORD: ${MONITORING_DB_PASSWORD:-}
     volumes:
@@ -70,7 +70,7 @@ services:
     <<: [*logging, *hardening]
     build:
       context: .
-      dockerfile: Api/Dockerfile
+      dockerfile: api/Dockerfile
       args:
         VERSION: ${VERSION:?VERSION doit être défini dans .env}
     image: ${DOCKERHUB_USER:-schaphath}/attrition-api:${VERSION}
@@ -90,7 +90,7 @@ services:
     <<: [*logging, *hardening]
     build:
       context: .
-      dockerfile: Interface/Dockerfile
+      dockerfile: interface/Dockerfile
       args:
         VERSION: ${VERSION}
     image: ${DOCKERHUB_USER:-schaphath}/attrition-app:${VERSION}

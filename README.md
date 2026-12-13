@@ -11,7 +11,7 @@ advisor UI → monitoring → email alerts → automatic champion / challenger r
 
 [![CI/CD](https://github.com/Schaphath/Attrition-Project/actions/workflows/ci_cd.yml/badge.svg)](https://github.com/Schaphath/Attrition-Project/actions/workflows/ci_cd.yml)
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-136-16A34A)
+![Tests](https://img.shields.io/badge/tests-137-16A34A)
 ![License](https://img.shields.io/badge/license-MIT-lightgrey)
 ![scikit-learn](https://img.shields.io/badge/scikit--learn-1.8-F7931E?logo=scikitlearn&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
@@ -22,7 +22,7 @@ advisor UI → monitoring → email alerts → automatic champion / challenger r
 ![Prometheus](https://img.shields.io/badge/Prometheus-E6522C?logo=prometheus&logoColor=white)
 ![Grafana](https://img.shields.io/badge/Grafana-F46800?logo=grafana&logoColor=white)
 
-[Version française](README.fr.md) · [Quick start](#quick-start) · [Results](#results) · [Architecture](#architecture)
+[Quick start](#quick-start) · [Results](#results) · [Architecture](#architecture)
 
 <img src="docs/assets/demo.gif" alt="Demo of the advisor interface" width="88%">
 
@@ -38,8 +38,9 @@ advisor UI → monitoring → email alerts → automatic champion / challenger r
   on 1,409 unseen customers the model earns **€39,449**, versus **−€656** when calling everyone.
 - **Explainable.** Each score comes with its SHAP factors and three concrete retention actions.
 - **Fair by design.** Gender is excluded from the model, and a test checks it never changes a score.
-- **Versioned.** Data with DVC, every training run and model version in the MLflow registry, SHA-256
-  fingerprints checked by the API before loading a model.
+- **Reproducible and versioned.** A DVC pipeline (`prepare → train`) rebuilds data, model and figures;
+  everything is stored on DagsHub. The winning model is logged to MLflow on DagsHub with the `champion`
+  alias, and the API checks SHA-256 fingerprints before loading it.
 - **Monitored.** Data drift (Evidently), *live* recall and precision measured from advisors' feedback,
   seven Prometheus alert rules, emails through Alertmanager.
 - **Self-healing.** A drift or recall alert triggers a fair champion / challenger duel; the challenger is
@@ -59,18 +60,18 @@ advisor UI → monitoring → email alerts → automatic champion / challenger r
 </p>
 
 Six algorithms compared with stratified cross-validation on PR AUC, Optuna tuning, calibration kept only
-if it improves the Brier score, profit-maximising threshold, fairness audit (`Model/train.py`).
+if it improves the Brier score, profit-maximising threshold, fairness audit (`training/`).
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    subgraph Build
-        D[(Data · DVC)] --> NB[EDA notebook]
-        D --> T[train.py]
-        T --> R[(MLflow registry)]
-        T --> M[Model + card · SHA-256]
-        M --> CI[GitHub Actions · tests · Trivy] --> H[(Docker Hub)]
+    subgraph Build["Build · dvc repro"]
+        RAW[(data/raw)] --> PREP[prepare] --> CLEAN[(data/processed)]
+        CLEAN --> T[train] --> M[models/ + reports/figures]
+        RAW & CLEAN & M -.dvc push.-> DH[(DagsHub storage)]
+        T -.winner.-> R[(MLflow on DagsHub · champion)]
+        M --> CI[GitHub Actions · dvc pull · tests · Trivy] --> H[(Docker Hub)]
     end
     subgraph Production["docker compose"]
         U((Advisor)) --> I[Shiny UI]
@@ -93,11 +94,18 @@ Requirements: Python 3.12, Git, and Docker with Compose v2 (about 8 GB of RAM fo
 ```bash
 git clone https://github.com/Schaphath/Attrition-Project.git
 cd Attrition-Project
-python tasks.py setup    # virtual env, dependencies, git hooks, data download (SHA-256 checked), .env
+python tasks.py setup    # virtual env, dependencies, git hooks, .env, then dvc pull (data + model)
 ```
 
-Edit `.env` and replace every `change-me`
-(`python -c "import secrets; print(secrets.token_urlsafe(32))"` gives a strong value), then:
+`dvc pull` needs DagsHub credentials (DagsHub > Settings > Tokens):
+
+```bash
+dvc remote modify origin --local access_key_id <token>
+dvc remote modify origin --local secret_access_key <token>
+```
+
+Edit `.env`: replace every `change-me` (`python -c "import secrets; print(secrets.token_urlsafe(32))"`
+gives a strong value) and put the same token in `MLFLOW_TRACKING_PASSWORD`. Then:
 
 ```bash
 python tasks.py up       # application + monitoring in Docker (first build takes several minutes)
@@ -113,16 +121,27 @@ python tasks.py demo     # simulated traffic, advisors' feedback and a customer 
 | Prometheus alerts | http://127.0.0.1:9091/alerts |
 | Drift reports (Evidently) | http://127.0.0.1:8086 |
 
-`python tasks.py` lists every command: `setup`, `data`, `lint`, `test`, `train`, `notebook`, `up`, `down`,
-`logs`, `demo`, `mlflow`.
+`python tasks.py` lists every command: `setup`, `data`, `train`, `lint`, `test`, `notebook`, `up`, `down`,
+`logs`, `demo`.
 
-## Data and model versioning
+## Data and model lifecycle
 
-| What | Tool | How |
+```text
+data/raw ──prepare──▶ data/processed ──train──▶ models/ + reports/figures ──▶ API image
+   │                       │                        │            └──▶ MLflow (DagsHub): run + model, alias champion
+   └───────────────────────┴────────────────────────┴──▶ DVC remote (DagsHub)
+production: predictions + advisors' outcomes (PostgreSQL) ──▶ Evidently ──▶ alert ──▶ retraining duel
+```
+
+| Step | Command | Tracked by |
 |---|---|---|
-| Data | **DVC** | `Data/` is tracked by `Data.dvc`. After changing the data: `dvc add Data`, then commit `Data.dvc`. To share it: `dvc remote add -d storage <url>` and `dvc push`. |
-| Experiments and models | **MLflow** | `python tasks.py train` logs parameters, metrics, figures, data fingerprint and git commit, and registers a new version of the `attrition` model. `python tasks.py mlflow` opens the UI on http://127.0.0.1:5010. |
-| Served model | **Save_models/** | Model, SHAP explainer and model card with SHA-256 fingerprints, baked into the API image: one image tag = one model. |
+| Get the current data, model and figures | `python tasks.py data` (`dvc pull`) | `data/raw.dvc`, `dvc.lock` |
+| Rebuild what changed and publish it | `python tasks.py train` (`dvc repro` + `dvc push`) | DVC; the winner is logged to MLflow |
+| Change a training parameter | edit `attrition/config.py` (`TEST_SIZE`, `N_TRIALS`, `QUALITY_GATES`…) | `dvc params diff` |
+| Compare with the previous model | `dvc metrics diff` | `models/attrition_pipeline.json` |
+| Champion / challenger duel | `docker compose … trainer` or `python -m training.retrain_service --once` | MLflow run with feedback data, alias `champion` or `challenger` |
+
+After a promoted challenger, version it with `dvc commit && dvc push`, then commit `dvc.lock`.
 
 ## Monitoring and alerts
 
@@ -136,7 +155,7 @@ python tasks.py demo     # simulated traffic, advisors' feedback and a customer 
 | `HausseClientsARisque` | warning | more than 60 % of the customers scored in the last hour should be called |
 
 Emails land in Mailpit by default; to use a real mailbox (e.g. Gmail), see
-[Monitoring/README.md](Monitoring/README.md).
+[monitoring/README.md](monitoring/README.md).
 
 | Advisor UI | Model & business dashboard | Alert email |
 |---|---|---|
@@ -146,20 +165,23 @@ Emails land in Mailpit by default; to use a real mailbox (e.g. Gmail), see
 
 - `python tasks.py test`: `ruff` (with security rules) and the test suite — shared package, model quality
   gates, API, UI with a real PostgreSQL, monitoring. Database tests need the Docker stack running.
-- **GitHub Actions** (`.github/workflows/ci_cd.yml`): quality → 5 images built, scanned with Trivy and
-  started read-only → multi-arch publication to Docker Hub on `main` and `vX.Y.Z` tags
-  (secrets `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`).
+- **GitHub Actions** (`.github/workflows/ci_cd.yml`): `dvc pull` → quality → 5 images built, scanned with
+  Trivy and started read-only → multi-arch publication to Docker Hub on `main` and `vX.Y.Z` tags
+  (secrets `DAGSHUB_TOKEN`, `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN`).
 - **Dependabot** and **pre-commit** hooks (no secrets, no `.env`, no large files).
 
 ## Repository layout
 
 ```text
-attrition/    shared package: schema, features, campaign economics, retention actions
-Notebook/     exploratory analysis             Model/        training, champion / challenger retraining
-Save_models/  served model + card (SHA-256)    Api/          FastAPI service
-Interface/    Shiny for Python UI              Database/     PostgreSQL schema, read-only monitoring user
-Monitoring/   Prometheus, Alertmanager, Grafana, Evidently, notifier
-Tests/        test suite                       Demo/         traffic simulation
+attrition/    shared package: config, schema, features, campaign economics, retention actions
+data/         raw/ (DVC) and processed/ (pipeline output)      dvc.yaml   the reproducible pipeline
+training/     prepare, selection, evaluation, figures, MLflow tracking, champion / challenger retraining
+models/       served model + card (SHA-256, DVC)               reports/   evaluation figures (DVC)
+notebooks/    exploratory analysis                             api/       FastAPI service
+interface/    Shiny for Python UI                              database/  PostgreSQL schema
+monitoring/   Prometheus, Alertmanager, Grafana, Evidently, notifier
+tests/        test suite                                       demo/      traffic simulation
+docs/         README assets and project presentation
 ```
 
 ## License

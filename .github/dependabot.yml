@@ -11,7 +11,7 @@ updates:
 
   # Dépendances Python : c'est là que se trouvent la plupart des failles de sécurité
   - package-ecosystem: pip
-    directories: [/, /Api, /Interface, /Model, /Notebook, /Monitoring/evidently, /Monitoring/notifier]
+    directories: [/, /api, /interface, /training, /notebooks, /monitoring/evidently, /monitoring/notifier]
     schedule: {interval: weekly}
     groups:
       python-mineures: {update-types: [minor, patch]}
@@ -30,7 +30,7 @@ updates:
 
   # Images de base des Dockerfile
   - package-ecosystem: docker
-    directories: [/Api, /Interface, /Model, /Monitoring/evidently, /Monitoring/notifier]
+    directories: [/api, /interface, /training, /monitoring/evidently, /monitoring/notifier]
     schedule: {interval: weekly}
     ignore:
       # Seulement les correctifs de Python 3.12 : passer à 3.13 se décide et se teste à la main

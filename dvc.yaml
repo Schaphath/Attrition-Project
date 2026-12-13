@@ -1,0 +1,39 @@
+# Chaîne reproductible : « dvc repro » relance seulement les étapes dont une entrée a changé,
+# « dvc push » envoie données, modèles et figures sur DagsHub.
+stages:
+  prepare:
+    cmd: python -m training.prepare
+    deps:
+      - data/raw/Telco-Customer-Churn.csv
+      - training/prepare.py
+      - attrition/features.py
+      - attrition/schema.py
+    outs:
+      - data/processed/churn_clean.csv
+
+  train:
+    cmd: python -m training.train
+    deps:
+      - data/processed/churn_clean.csv
+      - attrition/business.py
+      - attrition/features.py
+      - attrition/schema.py
+      - training/train.py
+      - training/selection.py
+      - training/evaluation.py
+      - training/figures.py
+      - training/artifacts.py
+    params:
+      - attrition/config.py:
+          - TEST_SIZE
+          - RANDOM_STATE
+          - CV_FOLDS
+          - N_TRIALS
+          - QUALITY_GATES
+    outs:
+      - models/attrition_pipeline.joblib
+      - models/attrition_explainer.joblib
+      - reports/figures
+    metrics:
+      - models/attrition_pipeline.json:
+          cache: false
