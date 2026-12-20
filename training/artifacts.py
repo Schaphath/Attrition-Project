@@ -27,7 +27,9 @@ def save_artifacts(model, explainer_pipeline, X_train, card: dict, output_dir: P
     joblib.dump({"pipeline": explainer_pipeline, "background": X_train.sample(200, random_state=RANDOM_STATE)},
                 output_dir / EXPLAINER_FILENAME)
     card["artifacts_sha256"] = {name: file_sha256(output_dir / name) for name in ARTIFACTS[:2]}
-    (output_dir / MODEL_CARD_FILENAME).write_text(json.dumps(card, indent=2, ensure_ascii=False), encoding="utf-8")
+    # newline : sinon CRLF sous Windows, et dvc.lock diffère d'une machine à l'autre
+    (output_dir / MODEL_CARD_FILENAME).write_text(json.dumps(card, indent=2, ensure_ascii=False) + "\n",
+                                                  encoding="utf-8", newline="\n")
 
 
 def load_verified(models_dir: Path):

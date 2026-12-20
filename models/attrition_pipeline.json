@@ -46,7 +46,7 @@
     "PhoneService"
   ],
   "sklearn_version": "1.8.0",
-  "trained_at": "2026-12-11T00:18:05+00:00",
+  "trained_at": "2026-12-18T15:18:23+00:00",
   "n_train": 5634,
   "n_test": 1409,
   "churn_rate_train": 0.2654,

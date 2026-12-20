@@ -5,20 +5,20 @@ stages:
     deps:
     - path: attrition/features.py
       hash: md5
-      md5: f5126e6bc9c4f14bc85bf2afdb0c04d4
-      size: 5806
+      md5: 6ee3247b0b2c21a51f13ff73c58f4cc8
+      size: 5781
     - path: attrition/schema.py
       hash: md5
-      md5: 9b13ae1fc7e45bf3faedc3658953847b
-      size: 8626
+      md5: 9772ed09f9c864df20554ddfb2aa6b47
+      size: 8662
     - path: data/raw/Telco-Customer-Churn.csv
       hash: md5
       md5: 0f9de68e012bd3aed5fa7cdc9fc421af
       size: 977501
     - path: training/prepare.py
       hash: md5
-      md5: c27525a7127c390204508e57f045da15
-      size: 738
+      md5: 6c7b77def34704370d66c295d02d9a1e
+      size: 737
     outs:
     - path: data/processed/churn_clean.csv
       hash: md5
@@ -33,20 +33,20 @@ stages:
       size: 6333
     - path: attrition/features.py
       hash: md5
-      md5: f5126e6bc9c4f14bc85bf2afdb0c04d4
-      size: 5806
+      md5: 6ee3247b0b2c21a51f13ff73c58f4cc8
+      size: 5781
     - path: attrition/schema.py
       hash: md5
-      md5: 9b13ae1fc7e45bf3faedc3658953847b
-      size: 8626
+      md5: 9772ed09f9c864df20554ddfb2aa6b47
+      size: 8662
     - path: data/processed/churn_clean.csv
       hash: md5
       md5: c747a93d5336c3e7c641c0a33ddc9ad2
       size: 970043
     - path: training/artifacts.py
       hash: md5
-      md5: 63de0a81d21b7c8e4e5575f78dc8498a
-      size: 2953
+      md5: d31245e84cb3cde3c8d37142527abdbf
+      size: 3111
     - path: training/evaluation.py
       hash: md5
       md5: 8d8366b351d775ea9e52753c03f5df0f
@@ -57,15 +57,16 @@ stages:
       size: 6152
     - path: training/selection.py
       hash: md5
-      md5: db99e430da82b10301e7e882b241e834
-      size: 8058
+      md5: 84a75d95864392cd6ce3fbc6d5e422f9
+      size: 8057
     - path: training/train.py
       hash: md5
-      md5: 26587fae3864e836f32b5d387cb57cb2
-      size: 8343
+      md5: 7f2f226a85da90c839e8a3cde538b30c
+      size: 8315
     params:
       attrition/config.py:
         CV_FOLDS: 5
+        MAX_GENDER_RECALL_GAP: 0.1
         N_TRIALS: 40
         QUALITY_GATES:
           roc_auc: 0.82
@@ -85,10 +86,10 @@ stages:
       size: 307231
     - path: models/attrition_pipeline.json
       hash: md5
-      md5: c76380070c1dd2f17bf85d4aa34abab6
-      size: 5624
+      md5: 4e5a1de1abd08dfe3179ae33928d1dbe
+      size: 5378
     - path: reports/figures
       hash: md5
-      md5: cb22a283ef79070bb4c67a6a5916c8c6.dir
-      size: 527512
+      md5: c03a7328c64a1e584071740c133b2ba3.dir
+      size: 527366
       nfiles: 9

@@ -36,6 +36,9 @@ QUALITY_GATES = {
     "recall": 0.60,
     "brier": 0.16  # plus bas = mieux
 }
+# Écart de recall hommes / femmes toléré : le genre est exclu du modèle, un écart signalerait
+# une discrimination indirecte. Bloque la publication (tests) et la promotion d'un challenger.
+MAX_GENDER_RECALL_GAP = 0.10
 
 # Registre MLflow (DagsHub via MLFLOW_TRACKING_URI dans .env)
 MLFLOW_EXPERIMENT = "attrition"

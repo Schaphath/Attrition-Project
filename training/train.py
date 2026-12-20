@@ -24,6 +24,7 @@ from attrition.config import (
     CLEAN_DATA_PATH,
     CV_FOLDS,
     FIGURES_DIR,
+    MAX_GENDER_RECALL_GAP,
     MODELS_DIR,
     N_TRIALS,
     QUALITY_GATES,
@@ -99,10 +100,12 @@ def train_model(df: pd.DataFrame, n_trials: int = N_TRIALS, params: business.Cam
     }
     report = classification_report(y_test, pred, target_names=["Reste", "Part"], digits=3)
     print(report + "\n".join(f"  {k:<24} {v:.4f}" for k, v in metrics.items()))
+    fairness = fairness_report(X_test, y_test, pred)
     failed = failed_gates(metrics)
+    if fairness["gender"]["ecart_recall"] > MAX_GENDER_RECALL_GAP:
+        failed.append("ecart_recall_genre")
     if failed:
         print(f"/!\\ Seuils de qualité non atteints : {failed}")
-    fairness = fairness_report(X_test, y_test, pred)
 
     sizes, train_scores, val_scores = learning_curve(
         clone(base_pipeline), X_train, y_train, cv=cv, scoring="average_precision", n_jobs=-1,

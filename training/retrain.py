@@ -18,7 +18,16 @@ import pandas as pd
 from sklearn.model_selection import train_test_split
 
 from attrition import business
-from attrition.config import CLEAN_DATA_PATH, DB_COLUMNS, MODELS_DIR, QUALITY_GATES, RANDOM_STATE, TARGET, TEST_SIZE
+from attrition.config import (
+    CLEAN_DATA_PATH,
+    DB_COLUMNS,
+    MAX_GENDER_RECALL_GAP,
+    MODELS_DIR,
+    QUALITY_GATES,
+    RANDOM_STATE,
+    TARGET,
+    TEST_SIZE,
+)
 from attrition.schema import MODEL_INPUT_COLUMNS, validate_clients
 from training import tracking
 from training.artifacts import load_verified, promote
@@ -27,7 +36,6 @@ from training.train import load_training_data, train_model
 
 MIN_AUC_PR_IMPROVEMENT = 0.005  # en dessous, l'écart peut n'être que du bruit
 MAX_GAIN_LOSS = 0.02            # perte de gain de campagne tolérée
-MAX_GENDER_RECALL_GAP = 0.10    # même règle que tests/test_model.py
 FEEDBACK_EVAL_SHARE = 0.3
 
 

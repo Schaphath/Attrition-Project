@@ -11,7 +11,7 @@ from sklearn.compose import ColumnTransformer
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 from attrition.config import ID_COLUMN, TARGET
-from attrition.schema import CATEGORIES, INTERNET_OPTIONS, MODEL_INPUT_COLUMNS
+from attrition.schema import CATEGORIES, INTERNET_OPTIONS, MODEL_INPUT_COLUMNS, NUMERIC_FEATURES
 
 # Variables écartées du modèle (décisions justifiées dans le notebook) :
 #   - gender : aucun lien avec le départ (IV = 0,000) et l'utiliser exposerait à une
@@ -101,7 +101,7 @@ def build_preprocessor() -> ColumnTransformer:
       modèles avec exactement la même préparation.
     """
     categorical = [c for c in CATEGORIES if c not in EXCLUDED_FROM_MODEL]
-    numeric = ["SeniorCitizen", "tenure", "MonthlyCharges", "TotalCharges", *ENGINEERED_NUMERIC]
+    numeric = [*NUMERIC_FEATURES, *ENGINEERED_NUMERIC]
     passthrough = ENGINEERED_BINARY
 
     encoder = OneHotEncoder(

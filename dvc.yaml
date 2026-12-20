@@ -30,6 +30,7 @@ stages:
           - CV_FOLDS
           - N_TRIALS
           - QUALITY_GATES
+          - MAX_GENDER_RECALL_GAP
     outs:
       - models/attrition_pipeline.joblib
       - models/attrition_explainer.joblib

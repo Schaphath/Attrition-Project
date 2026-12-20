@@ -2,7 +2,7 @@
 
 import pandas as pd
 
-from attrition.config import CLEAN_DATA_PATH, RAW_DATA_PATH
+from attrition.config import BASE_DIR, CLEAN_DATA_PATH, RAW_DATA_PATH, TARGET
 from attrition.features import clean_raw_data
 from attrition.schema import validate_clients
 
@@ -16,5 +16,5 @@ def prepare() -> pd.DataFrame:
 
 if __name__ == "__main__":
     data = prepare()
-    print(f"{CLEAN_DATA_PATH.relative_to(CLEAN_DATA_PATH.parents[2])} : {len(data)} clients, "
-          f"{data.columns.size} colonnes, {data['Churn'].mean():.1%} de partants")
+    print(f"{CLEAN_DATA_PATH.relative_to(BASE_DIR)} : {len(data)} clients, "
+          f"{data.columns.size} colonnes, {data[TARGET].mean():.1%} de partants")

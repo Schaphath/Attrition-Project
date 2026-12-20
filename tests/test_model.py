@@ -22,6 +22,7 @@ from sklearn.model_selection import train_test_split
 from attrition import business
 from attrition.config import (
     EXPLAINER_FILENAME,
+    MAX_GENDER_RECALL_GAP,
     MODEL_CARD_FILENAME,
     MODEL_FILENAME,
     MODELS_DIR,
@@ -31,10 +32,6 @@ from attrition.config import (
     TEST_SIZE,
 )
 from attrition.schema import MODEL_INPUT_COLUMNS, validate_clients
-
-# Écart de recall maximal toléré entre hommes et femmes (le genre n'est pas utilisé
-# par le modèle : un écart important signalerait une discrimination indirecte)
-MAX_GENDER_RECALL_GAP = 0.10
 
 
 @pytest.fixture(scope="module")

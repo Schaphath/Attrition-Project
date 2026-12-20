@@ -8,6 +8,8 @@ Deux niveaux : chaque colonne (type, modalités, bornes) puis la cohérence entr
 import pandas as pd
 import pandera.pandas as pa
 
+from attrition.config import TARGET
+
 #  Les modalités autorisées
 YES_NO = ["No", "Yes"]
 NO_PHONE = "No phone service"
@@ -115,7 +117,7 @@ def _build_client_schema(with_target: bool) -> pa.DataFrameSchema:
         columns[name] = pa.Column(dtype, pa.Check.in_range(low, high), nullable=False, coerce=True)
 
     if with_target:
-        columns["Churn"] = pa.Column(int, pa.Check.isin([0, 1]), nullable=False, coerce=True)
+        columns[TARGET] = pa.Column(int, pa.Check.isin([0, 1]), nullable=False, coerce=True)
 
     return pa.DataFrameSchema(
         columns,
