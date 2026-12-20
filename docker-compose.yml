@@ -52,8 +52,8 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
       # Exécutés uniquement à la toute première création du volume, dans l'ordre alphabétique
-      - ./Database/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
-      - ./Database/02_monitoring_user.sh:/docker-entrypoint-initdb.d/02_monitoring_user.sh:ro
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+      - ./database/02_monitoring_user.sh:/docker-entrypoint-initdb.d/02_monitoring_user.sh:ro
     # Développement uniquement : la base est joignable depuis cette machine pour les tests,
     # le script de démonstration et le réentraînement en local. Jamais en production.
     ports:

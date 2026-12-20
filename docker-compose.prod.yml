@@ -44,8 +44,8 @@ services:
       MONITORING_DB_PASSWORD: ${MONITORING_DB_PASSWORD:-}
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./Database/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
-      - ./Database/02_monitoring_user.sh:/docker-entrypoint-initdb.d/02_monitoring_user.sh:ro
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+      - ./database/02_monitoring_user.sh:/docker-entrypoint-initdb.d/02_monitoring_user.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s

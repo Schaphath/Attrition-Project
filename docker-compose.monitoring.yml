@@ -1,4 +1,4 @@
-# =============================================================================
+# ======================================================================================================
 #  Attrition : surveillance, alertes par email et réentraînement
 #
 #  Se superpose au compose de l'application sans le modifier :
@@ -12,7 +12,7 @@
 #    Evidently     http://127.0.0.1:8086   rapports de dérive
 #    Mailpit       http://127.0.0.1:8026   boîte mail de test : tous les emails y arrivent
 #                                          tant que SMTP_HOST vaut « mailpit »
-# =============================================================================
+# ======================================================================================================
 
 x-logging: &logging
   logging:
@@ -50,8 +50,8 @@ services:
       - --storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-30d}
       - --web.external-url=http://127.0.0.1:9091
     volumes:
-      - ./Monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - ./Monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
       - prometheus-data:/prometheus
     ports: ["127.0.0.1:9091:9090"]
     networks: [app-net, monitoring-net]   # app-net : pour lire api:8000/metrics
@@ -67,7 +67,7 @@ services:
       - --storage.path=/alertmanager
       - --web.external-url=http://127.0.0.1:9094
     volumes:
-      - ./Monitoring/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ./monitoring/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
       - alertmanager-data:/alertmanager
     ports: ["127.0.0.1:9094:9093"]
     networks: [monitoring-net]
@@ -156,8 +156,8 @@ services:
       MLFLOW_TRACKING_USERNAME: ${MLFLOW_TRACKING_USERNAME:-}
       MLFLOW_TRACKING_PASSWORD: ${MLFLOW_TRACKING_PASSWORD:-}
     volumes:
-      - ./data:/app/data:ro              # données d'entraînement (lecture seule)
-      - ./models:/app/models   # le champion, remplacé si un challenger gagne
+      - ./data:/app/data:ro       # données d'entraînement (lecture seule)
+      - ./models:/app/models      # le champion, remplacé si un challenger gagne
     networks: [db-net, monitoring-net]
     depends_on:
       postgres: {condition: service_healthy}
@@ -183,8 +183,8 @@ services:
       GF_SERVER_ROOT_URL: http://127.0.0.1:3010
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/attrition-modele.json
     volumes:
-      - ./Monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
-      - ./Monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
       - grafana-data:/var/lib/grafana
     ports: ["127.0.0.1:3010:3000"]
     networks: [db-net, monitoring-net]
