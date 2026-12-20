@@ -29,7 +29,7 @@ from evidently.presets import DataDriftPreset
 from prometheus_client import CONTENT_TYPE_LATEST, Gauge, generate_latest
 
 from attrition import business
-from attrition.config import DB_COLUMNS
+from attrition.config import DB_COLUMNS, TARGET
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO").upper(),
                     format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -84,7 +84,7 @@ NAN = float("nan")
 #  Données
 def load_reference() -> pd.DataFrame:
     df = pd.read_csv(REFERENCE_PATH)
-    missing = set(FEATURES + ["Churn"]) - set(df.columns)
+    missing = set(FEATURES + [TARGET]) - set(df.columns)
     if missing:
         raise RuntimeError(f"Colonnes manquantes dans {REFERENCE_PATH.name} : {sorted(missing)}")
     return df
@@ -191,7 +191,7 @@ def clear_drift() -> None:
 def run_once(reference: pd.DataFrame) -> None:
     current = load_predictions(WINDOW_DAYS)
     CURRENT_ROWS.set(len(current))
-    REFERENCE_CHURN.set(float(reference["Churn"].mean()))
+    REFERENCE_CHURN.set(float(reference[TARGET].mean()))
     for feature in NUMERIC:
         FEATURE_MEAN.labels(feature=feature, dataset="reference").set(float(reference[feature].mean()))
         FEATURE_MEAN.labels(feature=feature, dataset="production").set(

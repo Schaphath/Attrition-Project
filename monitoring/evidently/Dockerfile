@@ -36,7 +36,7 @@ RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/* && \
     mkdir -p /app/reports /app/reference && chown app:app /app/reports
 
 COPY --from=builder /opt/venv /opt/venv
-# Seul le calcul de rentabilité du paquet partagé est utile ici
+# Du paquet partagé : calcul de rentabilité et correspondance variables / colonnes en base
 COPY attrition/__init__.py attrition/business.py attrition/config.py /app/attrition/
 COPY monitoring/evidently/drift_job.py /app/drift_job.py
 
