@@ -6,8 +6,9 @@ Pages :
     3. Historique         : prédictions passées, filtres, saisie du retour terrain (parti / resté)
     4. Simulateur         : rentabilité d'une campagne de rétention selon ses hypothèses
 
-Lancer en local (avec la base et l'API démarrées, voir le README) :
-    uvicorn app:app --app-dir Interface --port 8501
+Lancer en local (Docker Desktop démarré pour la base, API lancée, voir le README) :
+    docker compose up -d postgres
+    uvicorn app:app --app-dir interface --port 8501
 """
 
 import functools

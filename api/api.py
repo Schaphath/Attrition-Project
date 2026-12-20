@@ -1,17 +1,16 @@
 """API d'inférence du projet Attrition.
 
 Routes :
-    GET / nom, --version, statut
-    GET /health --état du service (utilisé par le healthcheck Docker)
-    GET /model --fiche du modèle servi (métriques, seuil, équité…)
-    POST /predict --score d'un client (clé API requise)
-    POST /predict/batch --score d'un lot de clients + bilan de campagne (clé API requise)
-    POST /explain --score + facteurs explicatifs + actions de rétention (clé API requise)
-    GET /metrics --métriques Prometheus
+    GET  /               nom, version, statut
+    GET  /health         état du service (healthcheck Docker)
+    GET  /model          fiche du modèle servi (métriques, seuil, équité)
+    POST /predict        score d'un client (clé API)
+    POST /predict/batch  score d'un lot + bilan de campagne (clé API)
+    POST /explain        score, facteurs explicatifs, actions de rétention (clé API)
+    GET  /metrics        métriques Prometheus
 
 Lancer en local :
-    uvicorn api:app --app-dir Api --port 8000
-    uvicorn api:app --port 8000
+    uvicorn api:app --app-dir api --port 8000
 puis ouvrir http://127.0.0.1:8000/docs
 """
 
@@ -408,5 +407,5 @@ def explain(client: Client, service: ServiceDep) -> ExplanationResponse:
         model_version=MODEL_VERSION,
         factors=[vars(f) for f in factors],
         actions=actions,
-        **result,
+        **result
     )
