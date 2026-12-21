@@ -4,7 +4,7 @@
 # Construction (depuis la racine du projet) :
 # docker build -f interface/Dockerfile -t attrition-app .
 
-FROM python:3.12.12-slim-bookworm AS builder
+FROM python:3.12.15-slim-bookworm AS builder
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -17,7 +17,7 @@ RUN python -m venv "$VIRTUAL_ENV" && pip install --upgrade pip
 COPY interface/requirements_interface.txt /tmp/requirements_interface.txt
 RUN pip install -r /tmp/requirements_interface.txt
 
-FROM python:3.12.12-slim-bookworm AS runtime
+FROM python:3.12.15-slim-bookworm AS runtime
 
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="attrition-app" \
