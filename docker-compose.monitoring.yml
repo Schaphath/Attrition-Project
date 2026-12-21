@@ -41,7 +41,7 @@ x-monitoring-db: &monitoring-db
 services:
   prometheus:
     <<: [*logging, *hardening]
-    image: prom/prometheus:v3.16.0
+    image: prom/prometheus:v3.17.0
     container_name: attrition-prometheus
     restart: unless-stopped
     command:
